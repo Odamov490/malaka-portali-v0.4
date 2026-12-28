@@ -9,14 +9,27 @@ export const draw = {
     const rows = d.rows.filter(r => r.score != null).sort((a, b) => a.score - b.score), H = d.h || 290, L = 34, B = 46, en = d.type === "en";
     const lim = en ? 1 : 2, act = en ? 1 : 3, M = Math.max(act + .6, Math.min(6, Math.max(...rows.map(r => Math.abs(r.score))) + .3));
     const y = v => 10 + (H - B - 10) * (M - Math.max(-M, Math.min(M, v))) / (2 * M), w = (W - L) / Math.max(1, rows.length), g = (a, b, f) => `<rect x="${L}" y="${y(a)}" width="${W - L}" height="${y(b) - y(a)}" fill="${f}"/>`;
-    let s = g(lim, -lim, d.dark ? "#ffffff17" : "var(--okb)");
-    if (!en && !d.dark) s += g(3, 2, "var(--warnb)") + g(-2, -3, "var(--warnb)");
+    let s = g(lim, -lim, "var(--okb)");
+    if (!en) s += g(3, 2, "var(--warnb)") + g(-2, -3, "var(--warnb)");
     for (const v of en ? [-1, 0, 1] : [-3, -2, 0, 2, 3]) s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity="${v ? .3 : .8}" ${v ? 'stroke-dasharray="4 4"' : ""}/>` + T(L - 8, y(v) + 4, String(v).replace("-", "−"), "end");
     rows.forEach((r, i) => {
-      const me = r.code === d.me, c = d.dark ? { ok: "#8fdcc0", warn: "#ffd071", bad: "#ff8a6e" }[r.verdict] : V[r.verdict], h = Math.max(2, Math.abs(y(r.score) - y(0)));
+      const me = r.code === d.me, c = V[r.verdict], h = Math.max(2, Math.abs(y(r.score) - y(0)));
       s += `<rect x="${L + i * w + w * .16}" y="${Math.min(y(r.score), y(0))}" width="${w * .68}" height="${h}" fill="${c}"${me ? ' stroke="currentColor" stroke-width="3"' : ""}><title>${esc(r.code)}: ${r.score.toFixed(2)}</title></rect>`;
       const x = L + i * w + w / 2; if (w > 15 || me) s += `<text transform="translate(${x + 4},${H - 4}) rotate(-90)" ${me ? 'font-weight="700"' : ""}>${esc(r.code)}</text>`;
     });
+    return [H, s];
+  },
+  // Bosh sahifa uchun sodda ko‘rinish: to‘g‘ri qiymat chizig‘i va atrofida laboratoriyalar (doiralar ustma-ust taxlanadi)
+  target(d, W) {
+    const H = 262, base = 208, top = 60, R = W > 480 ? 16 : 11, X = z => W / 2 + z * (W - 2 * R) / 8, f = z => (d.xpt + z * d.sigma).toFixed(1).replace(".", ","), put = [];
+    let s = `<rect x="${X(-2)}" y="${top}" width="${X(2) - X(-2)}" height="${base - top}" fill="#8fdcc02e"/><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="currentColor" stroke-opacity=".5"/>`;
+    for (const z of [-3, -2, 2, 3]) s += `<line x1="${X(z)}" x2="${X(z)}" y1="${top}" y2="${base}" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 4"/>` + T(X(z), base + 20, f(z));
+    s += `<line x1="${X(0)}" x2="${X(0)}" y1="26" y2="${base}" stroke="currentColor" stroke-width="2"/>` + T(X(0), 16, `To‘g‘ri qiymat: ${f(0)} ${d.unit}`, "middle", 'font-weight="700"') + T(X(0), base + 20, f(0), "middle", 'font-weight="700"') + T(W / 2, base + 44, `O‘lchangan qiymat, ${d.unit}`);
+    for (const r of [...d.rows].sort((a, b) => (b.code === d.me) - (a.code === d.me) || Math.abs(a.score) - Math.abs(b.score))) {
+      const x = X(r.score); let y = base - R - 3; while (put.some(p => Math.hypot(p[0] - x, p[1] - y) < 2 * R + 2)) y -= 4; put.push([x, y]);
+      if (r.code === d.me) s += `<line x1="${x}" x2="${x}" y1="54" y2="${y - R - 3}" stroke="currentColor"/>` + T(x, 48, "Sizning natijangiz", "middle", 'font-weight="700"');
+      s += `<g><title>${f(r.score)} ${esc(d.unit)}</title><circle cx="${x}" cy="${y}" r="${R}" fill="${{ ok: "#8fdcc0", warn: "#ffd071", bad: "#ff8a6e" }[r.verdict]}"${r.code === d.me ? ' stroke="#fff" stroke-width="3"' : ""}/>` + T(x, y + 5, { ok: "✓", warn: "!", bad: "✕" }[r.verdict], "middle", 'style="fill:#10252b;font-weight:700"') + "</g>";
+    }
     return [H, s];
   },
   kde(d, W) {
