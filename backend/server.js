@@ -74,7 +74,7 @@ const server = http.createServer(async (req, res) => {
       const s = session(req);
       if (action === "logout") { if (s) sql.prepare("DELETE FROM sessions WHERE token=?").run(s.token); return send(200, { ok: true }, { "Set-Cookie": cookie("", 0) }); }
       if (action === "register" || action === "ask") { if (limited("r" + ip, 10)) return send(429, { error: "Juda ko‘p so‘rov. Keyinroq urinib ko‘ring." }); mark("r" + ip); }
-      const out = tx(() => app.call(s?.id, action, data));
+      const out = tx(() => app.call(s?.id, action, data, req.headers["x-view-as"]));
       if (action === "changePassword") sql.prepare("DELETE FROM sessions WHERE user=? AND token<>?").run(s.id, s.token);
       return send(200, out);
     }

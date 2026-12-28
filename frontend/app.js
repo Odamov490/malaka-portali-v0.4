@@ -16,12 +16,14 @@ const DEMO = window.PORTAL_DEMO;
 async function api(action, data = {}) {
   if (DEMO) return DEMO.call(action, data);
   let r, j;
-  try { r = await fetch("/api/" + action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }); j = await r.json(); }
+  try { r = await fetch("/api/" + action, { method: "POST", headers: { "Content-Type": "application/json", ...(view ? { "X-View-As": view } : {}) }, body: JSON.stringify(data) }); j = await r.json(); }
   catch { throw new Error("Serverga ulanib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring."); }
-  if (!r.ok) { if (r.status === 401 && me && action !== "changePassword") { me = null; location.hash = "login"; } throw new Error(j.error); }
+  if (!r.ok) { if (r.status === 401 && (me || view) && action !== "changePassword") { me = admin = null; view = ""; location.hash = "login"; } throw new Error(j.error); }
   return j;
 }
 let me = null, info = null;
+// Ko‘rish rejimi (faqat direktor): admin – haqiqiy hisob, view – kim sifatida ko‘rilyapti ("" – o‘zi).
+let admin = null, view = "", viewLabs = [];
 
 /* ---------- Formatlar ---------- */
 const STAGE = { plan: "Reja", registration: "Ro‘yxatga olish", shipping: "Namuna yuborish", results: "Natija qabul qilish", evaluation: "Baholash", published: "Hisobot e’lon qilingan" };
@@ -71,7 +73,7 @@ const P = {
   async register() {
     return html`<div class="wrap"><h1>Laboratoriyani ro‘yxatdan o‘tkazish</h1><p>Ma’lumotlarni provayder tekshiradi. Tasdiqlangach, raundlarga ariza bera olasiz.</p><form class="f" data-f="register">${F("org", "Tashkilot nomi", { req: 1, ac: "organization" })}${F("lab", "Laboratoriya nomi", { req: 1 })}${F("stir", "STIR", { req: 1, num: 1, hint: "9 ta raqam" })}${F("accreditation", "Akkreditatsiya raqami", { hint: "bo‘lsa" })}${F("region", "Hudud", { req: 1 })}${F("address", "Namuna yetkaziladigan manzil", { req: 1, ac: "street-address" })}${F("contact", "Mas’ul shaxs", { req: 1, ac: "name" })}${F("phone", "Telefon", { req: 1, type: "tel", ac: "tel" })}${F("email", "Email", { req: 1, type: "email", ac: "email" })}${F("password", "Parol", { req: 1, type: "password", ac: "new-password", hint: "kamida 10 belgi" })}${Ck("agree", html`<a href="#rules">Maxfiylik shartlari</a> bilan tanishdim, ma’lumotlarim shu dastur uchun ishlatilishiga roziman.`)}<div class="w"><button class="btn">Ro‘yxatdan o‘tish</button></div></form></div>`;
   },
-  async notes() { const n = await api("notes"); await api("readNotes"); me.unread = 0; return html`<div class="wrap"><h1>Xabarnomalar</h1>${table(["Sana", "Xabar", ""], n.map(x => ({ cls: x.read ? "" : "me", c: [html`<span class="nb">${dtime(x.at)}</span>`, x.text, x.link ? html`<a href="#${x.link}">Ochish</a>` : ""] })))}</div>`; },
+  async notes() { const n = await api("notes"); if (!view) await api("readNotes"); me.unread = 0; return html`<div class="wrap"><h1>Xabarnomalar</h1>${table(["Sana", "Xabar", ""], n.map(x => ({ cls: x.read ? "" : "me", c: [html`<span class="nb">${dtime(x.at)}</span>`, x.text, x.link ? html`<a href="#${x.link}">Ochish</a>` : ""] })))}</div>`; },
   async account() { return html`<div class="wrap"><h1>Hisobim</h1>${me.mustChange ? html`<div class="note w"><p>Davom etish uchun vaqtinchalik parolni almashtiring.</p></div>` : ""}${figs([["Ism", me.name], ["Email", me.email], ["Rol", me.roleName], ...(me.org ? [["Laboratoriya", me.org.name]] : [])], 1)}<h2>Parolni almashtirish</h2><form class="f" data-f="changePassword">${F("old", "Amaldagi parol", { type: "password", req: 1, ac: "current-password" })}${F("password", "Yangi parol", { type: "password", req: 1, ac: "new-password", hint: "kamida 10 belgi" })}<div class="w"><button class="btn">Almashtirish</button></div></form></div>`; },
 
   /* --- laboratoriya --- */
@@ -92,6 +94,7 @@ const P = {
     ${s ? html`<h2>Namuna</h2>${figs([["Namuna raqami", s.sample], ["Yuborilgan", dt(local(s.sentAt))], ["Jo‘natma", s.track || "–"], ["Qabul", s.receivedAt ? `${dt(local(s.receivedAt))}, ${s.condition === "bad" ? "yaroqsiz" : "yaroqli"}` : "Tasdiqlanmagan"]], 1)}${s.receivedAt || r.stage === "published" ? "" : html`<div class="row">${act("receive", "Yaroqli holatda oldim", { id: d.app.id })}${act("receiveBad", "Shikastlangan yoki yaroqsiz", { id: d.app.id }, "red")}</div>`}` : r.stage === "registration" || r.stage === "shipping" ? html`<div class="note"><p>Namuna taxminan ${dt(r.dates.ship)} kuni yuboriladi. Yuborilganda xabar keladi.</p></div>` : ""}
     ${d.instruction && !["plan", "registration"].includes(r.stage) ? html`<details ${sub ? "" : raw("open")}><summary>Ishtirokchi yo‘riqnomasi</summary><p class="pre">${d.instruction}</p></details>` : ""}
     ${r.stage === "published" || !["results", "evaluation"].includes(r.stage) ? "" : html`<h2>Natija</h2>${sub ? html`<div class="note"><p>Natija topshirildi: ${dtime(sub)}.${d.open ? ` ${dt(r.dates.deadline)} kuni oxirigacha sababini yozib o‘zgartira olasiz.` : " O‘zgartirish yopilgan."}</p></div>` : d.open ? html`<p>Muddat: ${dt(r.dates.deadline)}, ${left(r.dates.deadline)}. Aniqlash chegarasidan past natijani “&lt;0,1” ko‘rinishida yozing.</p>` : html`<div class="note r"><p>Natija topshirish muddati tugagan.</p></div>`}
+    ${d.result?.hidden ? html`<div class="note w"><p>${sub ? "Laboratoriya natija topshirgan" : "Laboratoriya qoralama saqlagan"}, qiymatlar ko‘rish rejimida yashirin.</p></div>` : ""}
     ${d.open ? html`<form data-f="saveResults" data-app-id="${d.app.id}" data-ids="${r.analytes.map(a => a.id).join(",")}">${r.analytes.map(a => { const x = v[a.id] || {}; return html`<fieldset><legend>${nu(a)}</legend><div class="f" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:14px 18px;max-width:980px">${F(a.id + "_raw", "Natija", { v: x.raw, num: 1, hint: `${a.decimals} kasr xona` })}${F(a.id + "_U", "U", { v: x.U ?? "", num: 1, hint: "kengaytirilgan noaniqlik" })}${F(a.id + "_k", "k", { v: x.k ?? 2, num: 1, hint: "qamrov koeffitsiyenti" })}${F(a.id + "_method", "Sinov usuli", { v: x.method, hint: "standart belgisi" })}${Ck(a.id + "_skip", "Aniqlanmadi", x.skip)}</div></fieldset>`; })}<div class="f" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:16px 22px;max-width:980px">${F("analyst", "Sinovchi", { v: d.result?.analyst })}${F("testedAt", "Sinov sanasi", { type: "date", v: d.result?.testedAt })}${sub ? F("reason", "O‘zgartirish sababi", { req: 1 }) : ""}</div><div class="row" style="margin-top:20px"><button class="btn" value="submit">${sub ? "Qayta topshirish" : "Topshirish"}</button>${sub ? "" : html`<button class="btn sec" value="draft">Qoralama saqlash</button>`}</div></form>` : sub ? table(["Ko‘rsatkich", "#Natija", "#U", "#k", "Usul"], r.analytes.map(a => { const x = v[a.id] || {}; return [nu(a), x.raw || "–", x.U ?? "–", x.k ?? "–", x.method]; }), { plain: 1 }) : ""}`}</div>`;
   },
   async history() {
@@ -199,7 +202,8 @@ const c0 = v => String(v).replace(".", ",");
 /* ---------- Amallar ---------- */
 const after = (m, to) => { toast(m); if (to && location.hash.slice(1) !== to) location.hash = to; else return render(true); };
 const DO = {
-  async logout() { await api("logout"); me = null; location.hash = "home"; await render(); },
+  async viewExit() { await setView(""); },
+  async logout() { await api("logout"); me = admin = null; view = ""; location.hash = "home"; await render(); },
   async apply(d) { const x = await ask(`${d.code} raundiga ariza`, html`${F("address", "Namuna yetkazish manzili", { v: me.org.address, req: 1 })}${F("note", "Izoh", { area: 1 })}`, "Ariza berish"); if (x) { await api("apply", { roundId: d.id, ...x }); await after("Ariza yuborildi", "cabinet"); } },
   async receive(d) { await api("receive", { appId: d.id, condition: "good" }); await after("Qabul tasdiqlandi"); },
   async receiveBad(d) { const x = await ask("Namuna yaroqsiz", F("note", "Nima bo‘lgan", { area: 1, req: 1 }), "Yuborish"); if (x) { await api("receive", { appId: d.id, condition: "bad", ...x }); await after("Koordinatorga xabar berildi"); } },
@@ -229,7 +233,7 @@ const strip = (v, p) => Object.fromEntries(Object.entries(v).filter(([k]) => k.s
 const SUB = {
   async login(v) { await api("login", v); await boot(); location.hash = me.mustChange ? "account" : me.role === "lab" ? "cabinet" : "dashboard"; },
   async register(v) { await api("register", { ...v, agree: !!v.agree }); await after("Ro‘yxatdan o‘tdingiz. Endi kiring, tasdiqlash haqida xabar keladi", "login"); },
-  async changePassword(v) { await api("changePassword", v); me.mustChange = false; await after("Parol almashtirildi", me.role === "lab" ? "cabinet" : "dashboard"); },
+  async changePassword(v) { await api("changePassword", v); me.mustChange = false; await boot(); await after("Parol almashtirildi", me.role === "lab" ? "cabinet" : "dashboard"); },
   async sendFeedback(v, d) { await api("sendFeedback", { ...v, appId: d.appId }); await after("Rahmat, fikringiz saqlandi"); },
   async saveResults(v, d, by) { const submit = by !== "draft"; if (submit && !v.reason && !await ask("Natija topshirilsinmi?", html`<p>Qiymat, birlik va kasr xonalarini tekshirdingizmi?</p>`, "Topshirish")) return; await api("saveResults", { appId: d.appId, submit, reason: v.reason, analyst: v.analyst, testedAt: v.testedAt, values: Object.fromEntries(d.ids.split(",").map(i => [i, strip(v, i)])) }); await after(submit ? "Natija topshirildi" : "Qoralama saqlandi"); },
   async openTicket(v) { const r = await api("openTicket", v); await after(`Murojaat yuborildi: ${r.no}`); },
@@ -254,6 +258,10 @@ const NAV = {
 };
 const OPEN = ["home", "calendar", "catalog", "program", "news", "guide", "faq", "about", "contact", "rules", "login", "register"];
 let seq = 0;
+const viewBar = () => admin && !DEMO ? html`<div class="demo ${view ? "on" : ""}"><div class="wrap"><label class="row" for="viewas">Kim sifatida ko‘rasiz<select id="viewas">${[["", `${ROLE.director} (o‘zim)`], ["guest", "Mehmon (kirmagan)"], ...["coordinator", "tech", "quality"].map(k => [k, ROLE[k]])].map(viewOpt)}${viewLabs.length ? html`<optgroup label="Laboratoriya">${viewLabs.map(o => viewOpt(["lab:" + o.id, o.name]))}</optgroup>` : ""}</select></label>${view ? html`<span>Faqat ko‘rish: hech narsa o‘zgarmaydi.</span>${act("viewExit", "O‘z hisobimga qaytish", {}, "sec sm")}` : html`<span class="mute">Portal boshqalarga qanday ko‘rinishini tekshiring.</span>`}</div></div>` : "";
+const viewOpt = ([k, t]) => html`<option value="${k}" ${k === view ? raw("selected") : ""}>${t}</option>`;
+const homeOf = () => me ? me.role === "lab" ? "cabinet" : "dashboard" : "home";
+async function setView(v) { view = v; await boot(); const h = homeOf(); if (location.hash.slice(1) === h) await render(); else location.hash = h; }
 async function render(keep) {
   const my = ++seq, [name, id, tab] = (location.hash.slice(1) || (me ? me.role === "lab" ? "cabinet" : "dashboard" : "home")).split("-");
   let page = Object.hasOwn(P, name) ? name : "home";
@@ -261,17 +269,25 @@ async function render(keep) {
   let body; try { body = await P[page](id, tab); } catch (e) { body = html`<div class="wrap"><h1>Sahifa ochilmadi</h1><p class="err">${e.message}</p><p><a href="#home">Bosh sahifa</a></p></div>`; }
   if (my !== seq) return;
   const nav = NAV[me?.role || "pub"], y = scrollY, s = info.settings;
-  $("#app").innerHTML = html`${DEMO ? html`<div class="demo"><div class="wrap"><label class="row" for="demorole" style="font-size:14px">Kim sifatida ko‘rasiz<select id="demorole" style="margin:0">${[["", "Mehmon (kirmagan)"], ...Object.entries(ROLE)].map(([k, t]) => html`<option value="${k}" ${k === (me?.role || "") ? raw("selected") : ""}>${t}</option>`)}</select></label><span class="mute">Namuna ma’lumotlar. O‘zgarishlar sahifa yangilanguncha saqlanadi.</span></div></div>` : ""}
+  $("#app").innerHTML = html`${DEMO ? html`<div class="demo"><div class="wrap"><label class="row" for="demorole" style="font-size:14px">Kim sifatida ko‘rasiz<select id="demorole" style="margin:0">${[["", "Mehmon (kirmagan)"], ...Object.entries(ROLE)].map(([k, t]) => html`<option value="${k}" ${k === (me?.role || "") ? raw("selected") : ""}>${t}</option>`)}</select></label><span class="mute">Namuna ma’lumotlar. O‘zgarishlar sahifa yangilanguncha saqlanadi.</span></div></div>` : viewBar()}
   <header class="top"><div class="wrap"><a class="brand" href="#home">${s.name}</a><nav aria-label="Asosiy">${nav.map(([k, t]) => html`<a href="#${k}" ${k === page || (k === "programs" && ["programedit", "roundnew"].includes(page)) || (k === "dashboard" && page === "round") || (k === "cabinet" && page === "my") || (k === "catalog" && page === "program") || (k === "newsadmin" && page === "newsedit") ? raw('aria-current="page"') : ""}>${t}</a>`)}${me ? html`<a href="#notes">Xabarlar${me.unread ? html`<b>${me.unread}</b>` : ""}</a><a href="#account">${me.name}</a><button type="button" data-do="logout">Chiqish</button>` : html`<a href="#login">Kirish</a>`}</nav></div></header>
   <main style="${page === "home" ? "padding-top:0" : ""}">${body}</main><footer><div class="wrap"><div><b>${s.legal || s.name}</b>${[s.address, s.phone, s.email, s.hours].filter(Boolean).map(x => html`<span>${x}</span>`)}</div><div><b>Qatnashish</b><a href="#calendar">Raundlar jadvali</a><a href="#catalog">Dasturlar</a><a href="#register">Ro‘yxatdan o‘tish</a></div><div><b>Ma’lumot</b><a href="#news">Yangiliklar</a><a href="#guide">Qo‘llanma</a><a href="#faq">Savol-javob</a></div><div><b>Provayder</b><a href="#about">Biz haqimizda</a><a href="#rules">Maxfiylik, shikoyat va apellyatsiya</a><a href="#contact">Aloqa</a></div></div></footer>`;
   document.title = s.name; mount($("#app")); for (const e of $$(".steps .now, nav [aria-current]")) { const b = e.closest("ol,nav"); b.scrollLeft = e.offsetLeft - b.offsetLeft - 16; } $$("[data-cfg]").forEach(cfgShow); if (keep) scrollTo(0, y); else scrollTo(0, 0);
 }
 const cfgShow = f => { const g = k => $(`select[name$="_${k}"]`, f).value; $$("[data-x]", f).forEach(e => e.hidden = g("xptMethod") === "consensus"); $$("[data-s]", f).forEach(e => e.hidden = e.dataset.s !== g("sigmaMethod")); };
-async function boot() { info = await api("home"); try { me = await api("me"); } catch { me = null; } }
+async function boot() {
+  info = await api("home");
+  if (view === "guest") { me = null; return; }
+  try { me = await api("me"); } catch { me = null; }
+  if (view) return;
+  admin = me?.role === "director" && !me.mustChange ? me : null;
+  viewLabs = admin && !DEMO ? await api("labs").catch(() => []) : [];
+}
 const guard = async (f, el) => { $$(".err", el?.parentNode || document).forEach(e => e.dataset.live && e.remove()); try { await f(); } catch (e) { const m = e.message || "Xatolik"; if (el?.tagName === "FORM") { const p = document.createElement("p"); p.className = "err w"; p.dataset.live = 1; p.setAttribute("role", "alert"); p.textContent = m; el.append(p); p.scrollIntoView({ block: "nearest" }); } else toast(m); } };
-addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (!b || b.disabled) return; b.disabled = true; const { do: k, ...d } = b.dataset; guard(() => DO[k](d)).finally(() => b.disabled = false); });
-addEventListener("submit", e => { const f = e.target; if (!f.dataset.f) return; e.preventDefault(); if (f.dataset.busy) return; f.dataset.busy = 1; const { f: k, busy, ...d } = f.dataset, v = Object.fromEntries(new FormData(f)); guard(() => SUB[k](v, d, e.submitter?.value), f).finally(() => delete f.dataset.busy); });
-addEventListener("change", async e => { const c = e.target.closest("[data-cfg]"); if (c) cfgShow(c); if (e.target.id === "demorole") { DEMO.as(e.target.value); await boot(); const h = me ? me.role === "lab" ? "cabinet" : "dashboard" : "home"; if (location.hash.slice(1) === h) render(); else location.hash = h; } });
+const READ_ONLY = "Ko‘rish rejimida o‘zgartirib bo‘lmaydi. Avval o‘z hisobingizga qayting.", VIEW_OK = ["viewExit", "logout", "print", "copyCsv"];
+addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (!b || b.disabled) return; if (view && !VIEW_OK.includes(b.dataset.do)) return toast(READ_ONLY); b.disabled = true; const { do: k, ...d } = b.dataset; guard(() => DO[k](d)).finally(() => b.disabled = false); });
+addEventListener("submit", e => { const f = e.target; if (!f.dataset.f) return; e.preventDefault(); if (view) return toast(READ_ONLY); if (f.dataset.busy) return; f.dataset.busy = 1; const { f: k, busy, ...d } = f.dataset, v = Object.fromEntries(new FormData(f)); guard(() => SUB[k](v, d, e.submitter?.value), f).finally(() => delete f.dataset.busy); });
+addEventListener("change", async e => { const c = e.target.closest("[data-cfg]"); if (c) cfgShow(c); if (e.target.id === "viewas") return guard(() => setView(e.target.value)); if (e.target.id === "demorole") { DEMO.as(e.target.value); await boot(); const h = me ? me.role === "lab" ? "cabinet" : "dashboard" : "home"; if (location.hash.slice(1) === h) render(); else location.hash = h; } });
 let ft; addEventListener("input", e => {
   if (e.target.closest("#calc")) { $("#calcout").innerHTML = pub.calc(Object.fromEntries(new FormData($("#calc")))); return; }
   if (e.target.dataset.find) { const box = $(e.target.dataset.find), t = $("#find-q").value.trim().toLowerCase(), k = $("#find-k").value; let n = 0; for (const x of $$("[data-s]", box)) { x.hidden = !(x.dataset.s.includes(t) && (!k || x.dataset.k === k)); n += !x.hidden; } box.parentNode.querySelector(".none").hidden = n > 0; return; }

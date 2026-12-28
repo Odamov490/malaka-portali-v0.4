@@ -53,6 +53,8 @@ Sozlamalar `portal/.env` faylida (`ADMIN_EMAIL`, `PORTAL_PORT`), u gitga tushmay
 | Sifat menejeri | Shikoyatlar va amallar jurnali |
 | Direktor / administrator | Foydalanuvchilar, provayder ma’lumotlari, raundni bekor qilish |
 
+Direktor / administrator sahifa tepasidagi “Kim sifatida ko‘rasiz” ro‘yxatidan mehmon, xodim roli yoki aniq laboratoriyani tanlab, portalni uning ko‘zi bilan ko‘radi. Bu rejim faqat o‘qish uchun: server har qanday o‘zgartirishni rad etadi. Laboratoriyaning qoralamasi va baholash bosqichigacha topshirgan natijasi yashirin qoladi.
+
 ## Standart bandlari
 
 | Talab | Portalda |

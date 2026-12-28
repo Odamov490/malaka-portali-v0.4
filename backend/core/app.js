@@ -18,6 +18,8 @@ export const PLAN_ITEMS = [
   "Natijalarni tarqatish doirasi", "Namuna yo‘qolsa, kechiksa yoki shikastlansa",
 ];
 const STAFF = ["coordinator", "tech", "quality", "director"];
+// Direktor portalni boshqa rol nomidan ko‘rganda faqat shu amallar ishlaydi. Ro‘yxatga faqat bazani o‘zgartirmaydigan amal qo‘shiladi.
+const VIEW = ["home", "me", "notes", "report", "labHome", "labRound", "labHistory", "tickets", "dashboard", "programs", "round", "newsAll", "inquiries", "labs", "audit"];
 const day = 864e5;
 
 export class AppError extends Error { constructor(m, status = 400) { super(m); this.status = status; } }
@@ -180,7 +182,9 @@ export function createApp(db, sys) {
     labRound: [["lab"], (me, d) => {
       const r = round(d.id), a = db.list("apps").find(x => x.roundId === r.id && x.orgId === me.orgId && x.status === "accepted") || fail("Siz bu raund ishtirokchisi emassiz.", 403);
       const res = db.get("results", a.id);
-      return { app: labApp(a), round: publicRound(r), instruction: r.instruction || "", open: open(r), result: res && { values: res.values, submittedAt: res.submittedAt, analyst: res.analyst, testedAt: res.testedAt, versions: res.history.length }, feedback: !!db.get("feedback", a.id) };
+      // Ko‘rish rejimida ham provayder qoidasi amal qiladi: qoralama va muddatgacha topshirilgan natija ko‘rinmaydi.
+      const hidden = !!me.view && !!res && (stageIx(r) < 4 || !res.submittedAt);
+      return { app: labApp(a), round: publicRound(r), instruction: r.instruction || "", open: open(r), result: hidden ? { hidden, values: {}, submittedAt: res.submittedAt } : res && { values: res.values, submittedAt: res.submittedAt, analyst: res.analyst, testedAt: res.testedAt, versions: res.history.length }, feedback: !!db.get("feedback", a.id) };
     }],
     receive: [["lab"], (me, d) => {
       const a = must("apps", d.appId, "Ariza"); if (a.orgId !== me.orgId || !a.shipment) fail("Namuna hali yuborilmagan.", 403);
@@ -427,10 +431,21 @@ export function createApp(db, sys) {
     saveSettings: [["director"], (me, d) => { const s = { id: "main" }; for (const [k, n] of [["name", "Portal nomi"], ["legal", "Yuridik nomi"], ["address", "Manzil"], ["phone", "Telefon"], ["email", "Email"], ["accreditation", "Akkreditatsiya"], ["hours", "Ish vaqti"]]) s[k] = str(d[k], n, { req: k === "name" }); s.about = str(d.about, "Provayder haqida", { req: false, max: 5000 }); db.put("settings", s); audit(me, "Sozlamalar o‘zgartirildi", s.name); return s; }],
   };
 
+  /** Ko‘rish rejimi: as = "guest", xodim roli yoki "lab:<tashkilot id>". Faqat direktor uchun, faqat o‘qish. */
+  const viewer = (real, action, as) => {
+    if (!real || real.disabled) fail("Avval tizimga kiring.", 401);
+    if (real.role !== "director" || real.mustChange) fail("Bu amal uchun ruxsatingiz yo‘q.", 403);
+    if (!VIEW.includes(action)) fail("Ko‘rish rejimida o‘zgartirib bo‘lmaydi.", 403);
+    if (as === "guest") return null;
+    if (as.startsWith("lab:")) { const o = must("orgs", as.slice(4), "Laboratoriya"); return { id: "", view: true, role: "lab", orgId: o.id, name: o.contact, email: o.email }; }
+    if (!STAFF.includes(as)) fail("Bunday rol yo‘q.");
+    return { id: "", view: true, role: as, name: ROLES[as], email: "" };
+  };
+
   return {
-    call(userId, action, data = {}) {
+    call(userId, action, data = {}, as = "") {
       const def = Object.hasOwn(A, action) ? A[action] : fail("Bunday amal yo‘q.", 404);
-      const me = userId ? db.get("users", userId) : null;
+      const real = userId ? db.get("users", userId) : null, me = as ? viewer(real, action, String(as)) : real;
       if (def[0] !== "public") {
         if (!me || me.disabled) fail("Avval tizimga kiring.", 401);
         if (def[0] !== "any" && !def[0].includes(me.role)) fail("Bu amal uchun ruxsatingiz yo‘q.", 403);

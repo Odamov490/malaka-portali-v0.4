@@ -76,3 +76,16 @@ test("Ochiq statistikada nom va kod yo‘q", async () => {
   const h = createApp(db, sys).call(null, "home"), t = JSON.stringify(h);
   assert.ok(h.rounds.filter(r => r.summary).length === 3 && h.news.length >= 6); assert.ok(!/L\d{3}|sinov markazi|"evaluation":\{|"code":"L/.test(t));
 });
+test("Ko‘rish rejimi: faqat direktor, faqat o‘qish, natija sir", () => {
+  const { app, db, lab, day, C } = setup(), l = lab(1), as = (v, a, d) => app.call("director", a, d, v), L = "lab:" + l.orgId;
+  assert.equal(as("tech", "me").role, "tech"); assert.equal(as(L, "me").org.id, l.orgId); assert.ok(as("guest", "home")); no(() => as("guest", "me"), /kiring/);
+  no(() => as("tech", "labs"), /ruxsat/); no(() => as("quality", "users"), /Ko‘rish/); no(() => as("lab:yoq", "me"), /topilmadi/); no(() => as("boshqa", "me"), /rol/);
+  for (const u of ["coordinator", "tech", "quality", l.id]) no(() => app.call(u, "me", {}, "guest"), /ruxsat/); no(() => app.call(null, "home", {}, "guest"), /kiring/);
+  C("decideLab", { id: l.orgId, accept: true }); C("saveProgram", PROG); const { id } = C("saveRound", { programId: db.list("programs")[0].id, code: "R1", regOpen: day(0), regClose: day(5), ship: day(6), deadline: day(20), report: day(30), instruction: "Y" });
+  C("moveStage", { id, confirm: true }); no(() => as(L, "apply", { roundId: id }), /Ko‘rish/); app.call(l.id, "apply", { roundId: id }); const a = db.list("apps")[0]; C("decideApp", { id: a.id, accept: true });
+  C("moveStage", { id }); C("moveStage", { id, confirm: true }); const an = db.get("rounds", id).analytes[0].id, save = submit => app.call(l.id, "saveResults", { appId: a.id, submit, analyst: "S", testedAt: day(0), values: { [an]: { raw: "7,77" } } });
+  for (const s of [false, true]) { save(s); const v = as(L, "labRound", { id }); assert.ok(v.result.hidden && !JSON.stringify(v).includes("7,77")); }
+  assert.equal(app.call(l.id, "labRound", { id }).result.values[an].raw, "7,77");
+  for (const w of ["saveResults", "readNotes", "changePassword", "approve", "ask", "register", "saveSettings"]) for (const v of ["guest", "tech", L]) no(() => as(v, w, {}), /Ko‘rish/);
+  C("moveStage", { id }); assert.equal(as(L, "labRound", { id }).result.values[an].raw, "7,77");
+});

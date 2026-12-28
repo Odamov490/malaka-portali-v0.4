@@ -16,7 +16,7 @@ nav{display:flex;flex-wrap:wrap;gap:2px}nav a,nav button{color:#dcebed;text-deco
 nav a:hover,nav button:hover{background:#ffffff1f;color:#fff}nav a[aria-current]{background:#fff;color:#0b4a57}
 nav b{background:#ff7a5c;color:#2b0a03;border-radius:9px;padding:0 6px;font-size:13px;margin-left:4px}
 .demo{background:var(--soft);border-bottom:1px solid var(--line);font-size:14px}.demo .wrap{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding-block:8px}
-.demo select{width:auto;min-height:40px}
+.demo select{width:auto;max-width:100%;min-height:40px;margin:0}.demo label{font-size:14px;margin:0}.demo.on{border-bottom:2px solid var(--warn)}
 .hero{background:var(--deep);color:#fff;padding-block:clamp(20px,4vw,48px) clamp(28px,4vw,52px)}.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,56px);align-items:center}
 .hero h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05}.hero p{color:#d5e7ea;font-size:17px}.hero figure{margin:0}.hero figcaption{color:#b9d3d8;font-size:14px;margin-top:6px}
 .btn,button.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 18px;border-radius:7px;border:1px solid transparent;background:var(--btn);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
