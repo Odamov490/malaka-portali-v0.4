@@ -1,0 +1,6 @@
+backend/data
+backend/backups
+*.sqlite*
+.env
+demo/dist
+.git

@@ -1,0 +1,78 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import { createApp, addWorkdays, localDate, parseNum } from "../core/app.js";
+const D = 864e5;
+function setup() {
+  const M = {}, c = structuredClone; let n = 0, T = Date.parse("2026-03-02T06:00:00Z");
+  const db = { list: k => Object.values(M[k] || {}).map(x => c(x)), get: (k, i) => M[k]?.[i] && c(M[k][i]), put: (k, o) => { (M[k] ??= {})[o.id] = c(o); return o; } };
+  const app = createApp(db, { now: () => T, id: () => "i" + n++, secret: () => "vaqtinchalik", random: Math.random, hash: p => "h" + p, verify: (p, h) => h === "h" + p });
+  for (const r of ["coordinator", "tech", "quality", "director"]) db.put("users", { id: r, email: r + "@x.uz", name: r, role: r, pass: "hx" });
+  const lab = i => { app.call(null, "register", { org: "Org" + i, stir: "300000000", lab: "Lab", region: "R", address: "A", contact: "Shaxs" + i, phone: "1", email: `l${i}@x.uz`, password: "0123456789", agree: true }); const u = db.list("users").find(u => u.email === `l${i}@x.uz`); return u; };
+  const day = d => localDate(Date.parse("2026-03-02T06:00:00Z") + d * D);
+  return { app, db, lab, day, go: d => { T = Date.parse("2026-03-02T06:00:00Z") + d * D; }, C: (a, d) => app.call("coordinator", a, d) };
+}
+const no = (f, re) => assert.throws(f, e => re.test(e.message));
+const PROG = { code: "P", title: "T", field: "F", matrix: "M", objective: "O", criteria: "C", assigned: "A", evaluation: "E", confidentiality: "K", active: true, analytes: [{ name: "pH", unit: "pH", decimals: 2 }] };
+
+test("To‘liq raund: ariza, namuna, natija, baholash, tasdiq, hisobot, tuzatish, shikoyat", () => {
+  const { app, db, lab, day, go, C } = setup(), L = [1, 2, 3, 4].map(lab);
+  C("saveProgram", PROG); const p = db.list("programs")[0];
+  const { id } = C("saveRound", { programId: p.id, code: "R1", regOpen: day(0), regClose: day(5), ship: day(6), deadline: day(20), report: day(30), instruction: "Yo‘riqnoma", announced: true });
+  no(() => app.call(L[0].id, "apply", { roundId: id }), /tasdiqlanmagan/);
+  for (const l of L) C("decideLab", { id: l.orgId, accept: true });
+  no(() => app.call(L[0].id, "apply", { roundId: id }), /yopilgan/);
+  assert.match(C("moveStage", { id }).warn[0], /21/); C("moveStage", { id, confirm: true });
+  for (const l of L) app.call(l.id, "apply", { roundId: id });
+  no(() => app.call(L[0].id, "apply", { roundId: id }), /arizangiz bor/);
+
+  const ap = db.list("apps"); ap.slice(0, 3).forEach(a => C("decideApp", { id: a.id, accept: true })); no(() => C("moveStage", { id }), /Ko‘rib chiqilmagan/); C("decideApp", { id: ap[3].id, reason: "Joy yo‘q" });
+  no(() => C("ship", { id: ap[0].id, sample: "x" }), /bosqichi emas/);
+  const codes = db.list("apps").map(a => a.code).filter(Boolean); assert.equal(new Set(codes).size, 3);
+  C("moveStage", { id }); ap.slice(0, 3).forEach((a, i) => C("ship", { id: a.id, sample: "N" + i })); C("moveStage", { id, confirm: true });
+
+  const an = db.get("rounds", id).analytes[0].id, save = (i, raw, x = {}) => app.call(L[i].id, "saveResults", { appId: ap[i].id, submit: true, analyst: "S", testedAt: day(1), values: { [an]: { raw, U: "0,1", k: "2", method: "ISO" } }, ...x });
+  no(() => save(0, "yetti"), /son/); no(() => app.call(L[0].id, "saveResults", { appId: ap[1].id, submit: true, values: {} }), /Ruxsat/); no(() => app.call(L[3].id, "labRound", { id }), /ishtirokchisi emas/);
+  save(0, "7,00"); save(1, "7.10"); no(() => save(0, "7,02"), /sababi/); save(0, "7,02", { reason: "Xato yozilgan" });
+  assert.equal(db.get("results", ap[0].id).history[0].values[an].raw, "7,00");
+  // Muddatgacha provayder ham natijani ko‘rmaydi, texnik rahbar esa nomni umuman ko‘rmaydi
+  assert.deepEqual(C("round", { id }).results, []); const t = JSON.stringify(app.call("tech", "round", { id })); assert.ok(!/Org\d|Shaxs\d/.test(t) && !t.includes(L[0].orgId));
+  no(() => C("moveStage", { id }), /muddati/); go(20); save(2, "6,95"); go(21); no(() => save(2, "7"), /yopiq/);
+  C("moveStage", { id, confirm: true }); no(() => app.call(L[0].id, "report", { id }), /ochiq emas/);
+  const cfg = { [an]: { xptMethod: "crm", xpt: "7", uxpt: "0,01", sigmaMethod: "prescribed", sigma: "0,05", scoreType: "auto" } };
+  const e = C("evaluate", { id, cfg }); assert.equal(e.analytes[0].rows.find(r => r.raw === "7.10").score.toFixed(6), "2.000000");
+  no(() => app.call("tech", "approve", { id, ok: true }), /yuborilgan/); C("sendReview", { id, on: true }); no(() => C("evaluate", { id, cfg }), /tasdiqqa/); no(() => C("approve", { id, ok: true }), /ruxsat/);
+  app.call("tech", "approve", { id, ok: true });
+  const rep = app.call(L[0].id, "report", { id }); assert.equal(rep.report.no, "R1-H1"); assert.ok(!/Org\d|Shaxs\d/.test(JSON.stringify(rep))); no(() => app.call(L[3].id, "report", { id }), /ochiq emas/);
+  assert.equal(app.call(L[1].id, "labHistory").length, 1);
+  app.call("tech", "reopen", { id, reason: "Birlik xatosi" }); no(() => app.call(L[0].id, "report", { id }), /ochiq emas/);
+  C("evaluate", { id, cfg }); C("sendReview", { id, on: true }); app.call("tech", "approve", { id, ok: true });
+  const r2 = db.get("rounds", id); assert.deepEqual([r2.report.no, r2.report.replaces, r2.report.change, r2.reports.length], ["R1-H2", "R1-H1", "Birlik xatosi", 2]);
+
+  app.call(L[0].id, "openTicket", { kind: "appeal", roundId: id, text: "E’tiroz" }); const tk = db.list("tickets")[0].id;
+  assert.equal(app.call(L[1].id, "tickets").length, 0); app.call("quality", "ackTicket", { id: tk });
+  no(() => app.call("tech", "closeTicket", { id: tk, finding: "a", decision: "b" }), /qatnashgansiz/); app.call("quality", "closeTicket", { id: tk, finding: "a", decision: "b" });
+});
+test("Ruxsatlar: har bir amal rol bo‘yicha himoyalangan", () => {
+  const { app, lab } = setup(), l = lab(1);
+  for (const a of ["dashboard", "programs", "round", "labs", "users", "audit", "settings", "evaluate", "approve", "saveChecks", "decideApp"]) { no(() => app.call(null, a), /kiring/); no(() => app.call(l.id, a), /ruxsat/); }
+  no(() => app.call(null, "constructor"), /yo‘q/); no(() => app.call("coordinator", "users"), /ruxsat/); no(() => app.call("tech", "labs"), /ruxsat/);
+  const { temp } = app.call("director", "addUser", { name: "N", email: "n@x.uz", role: "quality" }); assert.ok(temp); assert.ok(!JSON.stringify(app.call("director", "users")).includes("pass\""));
+});
+test("Yordamchilar", () => {
+  assert.equal(parseNum("1 234,5"), 1234.5); assert.ok(Number.isNaN(parseNum("1,2,3"))); assert.ok(Number.isNaN(parseNum("")));
+  assert.equal(localDate(addWorkdays(Date.parse("2026-03-05T06:00:00Z"), 3)), "2026-03-10"); // payshanba + 3 ish kuni = seshanba
+});
+test("Yangiliklar, ochiq statistika va sayt savollari", () => {
+  const { app, C } = setup(), pub = () => app.call(null, "home").news;
+  const n = C("saveNews", { kind: "E’lon", title: "T", summary: "S", body: "B", published: true }); assert.equal(pub().length, 1); assert.ok(!("by" in pub()[0]));
+  C("saveNews", { ...n, published: false }); assert.equal(pub().length, 0); no(() => C("saveNews", { ...n, link: "javascript:alert(1)" }), /https/);
+  for (const a of ["saveNews", "newsAll", "inquiries", "closeInquiry"]) { no(() => app.call(null, a), /kiring/); no(() => app.call("tech", a), /ruxsat/); }
+  no(() => app.call(null, "ask", { name: "A", contact: "1", text: "S" }), /rozilik/); app.call(null, "ask", { name: "A", contact: "1", text: "S", agree: true });
+  const q = C("inquiries")[0]; C("closeInquiry", { id: q.id, answer: "Ha" }); assert.equal(C("inquiries")[0].status, "done");
+});
+test("Ochiq statistikada nom va kod yo‘q", async () => {
+  const { seed } = await import("../core/seed.js"), M = {}, c = structuredClone; let k = 0;
+  const db = { list: x => Object.values(M[x] || {}).map(v => c(v)), get: (x, i) => M[x]?.[i] && c(M[x][i]), put: (x, o) => { (M[x] ??= {})[o.id] = c(o); return o; } };
+  const sys = { now: Date.now, id: () => "z" + k++, secret: () => "s", random: Math.random, hash: p => p, verify: (a, b) => a === b }; seed(db, sys);
+  const h = createApp(db, sys).call(null, "home"), t = JSON.stringify(h);
+  assert.ok(h.rounds.filter(r => r.summary).length === 3 && h.news.length >= 6); assert.ok(!/L\d{3}|sinov markazi|"evaluation":\{|"code":"L/.test(t));
+});
