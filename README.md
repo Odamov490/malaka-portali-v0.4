@@ -8,7 +8,7 @@ MT provayderi uchun veb-portal: ariza, namuna, natija, ISO 13528:2022 bo‘yicha
 |---|---|
 | `frontend` | Brauzerda ochiladigan qism: sahifalar, ko‘rinish, grafiklar |
 | `backend` | Server, ma’lumotlar bazasi, ruxsatlar, ISO 13528 hisoblari, testlar |
-| `deploy` | Serverga o‘rnatish va bazani tiklash buyruqlari |
+| `deploy` | Serverda ishga tushirish, tunnelga ulash, yangilash va tiklash buyruqlari |
 | `demo` | Serversiz ko‘rsatiladigan namuna |
 
 Ikkalasi birga ishlaydi: `backend/server.js` frontend fayllarini o‘zi beradi va hisob formulalarini (`backend/core`) brauzerga ham uzatadi. Shuning uchun `frontend` papkasini yolg‘iz joylashtirib bo‘lmaydi.
@@ -30,23 +30,17 @@ Sozlamalar: `PORT`, `HOST`, `DB_FILE`, `ADMIN_EMAIL`, `COOKIE_SECURE=1` (HTTPS o
 
 ## Serverga qo‘yish
 
-Ubuntu yoki Debian serverda, loyiha papkasi turgan joydan:
+Portal Docker Compose loyihasi sifatida ishlaydi va internetga Cloudflare Tunnel orqali chiqadi. Server portni tashqariga ochmaydi.
 
-```
-sudo bash portal/deploy/install.sh ppk.misol.uz siz@misol.uz
-```
-
-Buyruq serverdagi nginx yoki Apache ishlatadi, saytlar bo‘lmasa nginx o‘rnatadi. HTTPS, avtomatik qayta ishga tushish va har kungi zaxira nusxani sozlaydi. Yangilash uchun yangi fayllar bilan shu buyruq qayta beriladi.
-
-| Narsa | Joyi |
+| Ish | Buyruq (repozitoriy ildizidan) |
 |---|---|
-| Kod | `/opt/malaka/current` |
-| Baza | `/var/lib/malaka/portal.sqlite` |
-| Zaxira nusxalar | `/var/backups/malaka`, 30 kun |
-| Tiklash | `sudo bash portal/deploy/restore.sh <nusxa fayli>` |
-| Jurnal | `journalctl -u malaka -n 50` |
+| Ishga tushirish va avtomatik yangilanishni yoqish | `bash portal/deploy/ornat.sh siz@misol.uz` |
+| Tunnelga qo‘shish | `bash portal/deploy/tunnel.sh ppk.misol.uz` |
+| Gitdan yangilash (cron har 2 daqiqada chaqiradi) | `bash portal/deploy/yangila.sh` |
+| Zaxira nusxalar ro‘yxati, tiklash | `bash portal/deploy/tiklash.sh [nusxa nomi]` |
+| Jurnal | `cd portal && docker compose logs --tail 50 portal` |
 
-Baza kod papkasidan tashqarida turadi, shuning uchun yangilash unga tegmaydi. Docker uchun `Dockerfile` bor, unda `/app/data` doimiy diskka ulanishi shart.
+Sozlamalar `portal/.env` faylida (`ADMIN_EMAIL`, `PORTAL_PORT`), u gitga tushmaydi. Baza va zaxira nusxalar `malaka-portali_data` va `malaka-portali_backups` Docker disklarida turadi. Kod yangilanishi ularga tegmaydi. **`docker compose down -v` bermang**, u bazani ham, nusxalarni ham o‘chiradi.
 
 ## Rollar
 

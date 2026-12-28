@@ -4,3 +4,5 @@ backend/backups
 .env
 demo/dist
 .git
+compose.yaml
+.env*
