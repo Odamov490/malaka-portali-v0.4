@@ -34,6 +34,7 @@ if (!db.list("users").length) tx(() => {
     console.log(`Birinchi kirish: ${mail}  vaqtinchalik parol: ${temp}`);
   }
 });
+tx(() => app.ensureOwner((process.env.ADMIN_EMAIL || "").trim().toLowerCase()));
 
 const sha = t => crypto.createHash("sha256").update(t).digest("hex");
 const cookie = (t, age) => `sid=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${SECURE ? "; Secure" : ""}`;

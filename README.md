@@ -52,12 +52,13 @@ Sozlamalar `portal/.env` faylida (`ADMIN_EMAIL`, `PORTAL_PORT`), u gitga tushmay
 | Texnik rahbar | Hisobni tekshirib, hisobotni tasdiqlaydi. Laboratoriya nomlarini ko‘rmaydi |
 | Sifat menejeri | Shikoyatlar va amallar jurnali |
 | Direktor / administrator | Foydalanuvchilar, provayder ma’lumotlari, raundni bekor qilish |
+| Super administrator | Direktorning hamma vazifasi, “Kim sifatida ko‘rasiz” va namuna yuklash. Bitta bo‘ladi: `ADMIN_EMAIL` egasi, topilmasa birinchi direktor. Uning parolini va hisobini boshqa administrator o‘zgartira olmaydi |
 
-Direktor / administrator sahifa tepasidagi “Kim sifatida ko‘rasiz” ro‘yxatidan mehmon, xodim roli yoki aniq laboratoriyani tanlab, portalni uning ko‘zi bilan ko‘radi. Bu rejim faqat o‘qish uchun: server har qanday o‘zgartirishni rad etadi. Laboratoriyaning qoralamasi va baholash bosqichigacha topshirgan natijasi yashirin qoladi.
+Super administrator sahifa tepasidagi “Kim sifatida ko‘rasiz” ro‘yxatidan mehmon, xodim roli yoki aniq laboratoriyani tanlab, portalni uning ko‘zi bilan ko‘radi. Bu rejim faqat o‘qish uchun: server har qanday o‘zgartirishni rad etadi. Laboratoriyaning qoralamasi va baholash bosqichigacha topshirgan natijasi yashirin qoladi.
 
 ## Taqdimot uchun namuna
 
-Administrator “Provayder” sahifasining pastida namuna ma’lumotlarni yuklaydi va olib tashlaydi. Olib tashlashda faqat namuna va unga ulangan yozuvlar o‘chadi. Namuna hisoblariga tayyor parol berilmaydi: kerak bo‘lsa, “Foydalanuvchilar” sahifasida “Parolni tiklash” orqali vaqtinchalik parol oling.
+Super administrator “Provayder” sahifasining pastida namuna ma’lumotlarni yuklaydi va olib tashlaydi. Olib tashlashda faqat namuna va unga ulangan yozuvlar o‘chadi. Namuna hisoblariga tayyor parol berilmaydi: kerak bo‘lsa, “Foydalanuvchilar” sahifasida “Parolni tiklash” orqali vaqtinchalik parol oling.
 
 ## Standart bandlari
 

@@ -5,7 +5,7 @@ function setup() {
   const M = {}, c = structuredClone; let n = 0, T = Date.parse("2026-03-02T06:00:00Z");
   const db = { list: k => Object.values(M[k] || {}).map(x => c(x)), get: (k, i) => M[k]?.[i] && c(M[k][i]), put: (k, o) => { (M[k] ??= {})[o.id] = c(o); return o; } };
   const app = createApp(db, { now: () => T, id: () => "i" + n++, secret: () => "vaqtinchalik", random: Math.random, hash: p => "h" + p, verify: (p, h) => h === "h" + p });
-  for (const r of ["coordinator", "tech", "quality", "director"]) db.put("users", { id: r, email: r + "@x.uz", name: r, role: r, pass: "hx" });
+  for (const r of ["coordinator", "tech", "quality", "director"]) db.put("users", { id: r, email: r + "@x.uz", name: r, role: r, pass: "hx", ...(r === "director" ? { owner: true } : {}) });
   const lab = i => { app.call(null, "register", { org: "Org" + i, stir: "300000000", lab: "Lab", region: "R", address: "A", contact: "Shaxs" + i, phone: "1", email: `l${i}@x.uz`, password: "0123456789", agree: true }); const u = db.list("users").find(u => u.email === `l${i}@x.uz`); return u; };
   const day = d => localDate(Date.parse("2026-03-02T06:00:00Z") + d * D);
   return { app, db, lab, day, go: d => { T = Date.parse("2026-03-02T06:00:00Z") + d * D; }, C: (a, d) => app.call("coordinator", a, d) };
@@ -57,6 +57,15 @@ test("Ruxsatlar: har bir amal rol bo‘yicha himoyalangan", () => {
   no(() => app.call(null, "constructor"), /yo‘q/); no(() => app.call("coordinator", "users"), /ruxsat/); no(() => app.call("tech", "labs"), /ruxsat/);
   const { temp } = app.call("director", "addUser", { name: "N", email: "n@x.uz", role: "quality" }); assert.ok(temp); assert.ok(!JSON.stringify(app.call("director", "users")).includes("pass\""));
 });
+test("Super administrator: oddiy direktor ko‘rish rejimi va namunani ishlata olmaydi", () => {
+  const { app, db } = setup(), D = (a, d, as) => app.call("d2", a, d, as); db.put("users", { id: "d2", email: "d2@x.uz", name: "D2", role: "director", pass: "hx" });
+  assert.equal(D("me").owner, false); assert.equal(app.call("director", "me").roleName, "Super administrator"); D("users"); D("settings");
+  no(() => D("me", {}, "tech"), /ruxsat/); for (const a of ["loadSample", "removeSample"]) no(() => D(a), /super/); for (const a of ["resetUser", "toggleUser"]) no(() => D(a, { id: "director" }), /super/);
+  D("addUser", { name: "N", email: "n@x.uz", role: "director", owner: true }); assert.ok(!db.list("users").find(u => u.email === "n@x.uz").owner);
+  assert.equal(app.call("director", "me", {}, "director").owner, false); assert.ok(!JSON.stringify(app.call("director", "users", {}, "director")).includes('"pass"'));
+  app.ensureOwner("d2@x.uz"); assert.ok(!db.get("users", "d2").owner); // belgilangan bo‘lsa, o‘zgarmaydi
+  for (const [mail, want] of [["d2@x.uz", "d2"], ["yoq@x.uz", "director"]]) { for (const u of db.list("users")) db.put("users", { ...u, owner: undefined }); app.ensureOwner(mail); assert.deepEqual(db.list("users").filter(u => u.owner).map(u => u.id), [want]); }
+});
 test("Yordamchilar", () => {
   assert.equal(parseNum("1 234,5"), 1234.5); assert.ok(Number.isNaN(parseNum("1,2,3"))); assert.ok(Number.isNaN(parseNum("")));
   assert.equal(localDate(addWorkdays(Date.parse("2026-03-05T06:00:00Z"), 3)), "2026-03-10"); // payshanba + 3 ish kuni = seshanba
@@ -79,7 +88,7 @@ test("Ochiq statistikada nom va kod yo‘q", async () => {
 test("Ko‘rish rejimi: faqat direktor, faqat o‘qish, natija sir", () => {
   const { app, db, lab, day, C } = setup(), l = lab(1), as = (v, a, d) => app.call("director", a, d, v), L = "lab:" + l.orgId;
   assert.equal(as("tech", "me").role, "tech"); assert.equal(as(L, "me").org.id, l.orgId); assert.ok(as("guest", "home")); no(() => as("guest", "me"), /kiring/);
-  no(() => as("tech", "labs"), /ruxsat/); no(() => as("quality", "users"), /Ko‘rish/); no(() => as("lab:yoq", "me"), /topilmadi/); no(() => as("boshqa", "me"), /rol/);
+  no(() => as("tech", "labs"), /ruxsat/); no(() => as("quality", "users"), /ruxsat/); no(() => as("lab:yoq", "me"), /topilmadi/); no(() => as("boshqa", "me"), /rol/);
   for (const u of ["coordinator", "tech", "quality", l.id]) no(() => app.call(u, "me", {}, "guest"), /ruxsat/); no(() => app.call(null, "home", {}, "guest"), /kiring/);
   C("decideLab", { id: l.orgId, accept: true }); C("saveProgram", PROG); const { id } = C("saveRound", { programId: db.list("programs")[0].id, code: "R1", regOpen: day(0), regClose: day(5), ship: day(6), deadline: day(20), report: day(30), instruction: "Y" });
   C("moveStage", { id, confirm: true }); no(() => as(L, "apply", { roundId: id }), /Ko‘rish/); app.call(l.id, "apply", { roundId: id }); const a = db.list("apps")[0]; C("decideApp", { id: a.id, accept: true });
@@ -93,7 +102,7 @@ test("Namuna: yuklanadi, haqiqiy ma’lumotga tegmay to‘liq olib tashlanadi", 
   const { seed, DEMO_PASSWORD } = await import("../core/seed.js"), M = {}, c = structuredClone; let k = 0;
   const db = { list: x => Object.values(M[x] || {}).map(v => c(v)), get: (x, i) => M[x]?.[i] && c(M[x][i]), put: (x, o) => { (M[x] ??= {})[o.id] = c(o); return o; }, del: (x, i) => { delete M[x]?.[i]; } };
   const app = createApp(db, { now: Date.now, id: () => "real" + k++, secret: () => "tasodifiy" + k++, random: Math.random, hash: p => "h" + p, verify: (p, h) => h === "h" + p, seed });
-  db.put("users", { id: "boss", email: "b@x.uz", name: "B", role: "director", pass: "hx" }); const B = (a, d, as) => app.call("boss", a, d, as);
+  db.put("users", { id: "boss", email: "b@x.uz", name: "B", role: "director", pass: "hx", owner: true }); const B = (a, d, as) => app.call("boss", a, d, as);
   B("saveSettings", { name: "Mening portalim", phone: "123" });
   app.call(null, "register", { org: "Haqiqiy", stir: "300000000", lab: "L", region: "R", address: "A", contact: "S", phone: "1", email: "real@x.uz", password: "0123456789", agree: true }); const real = db.list("users").find(u => u.email === "real@x.uz"); B("decideLab", { id: real.orgId, accept: true });
   app.call(real.id, "openTicket", { kind: "complaint", text: "Haqiqiy" }); const before = c(M);

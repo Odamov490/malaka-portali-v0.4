@@ -18,8 +18,11 @@ export const PLAN_ITEMS = [
   "Natijalarni tarqatish doirasi", "Namuna yo‘qolsa, kechiksa yoki shikastlansa",
 ];
 const STAFF = ["coordinator", "tech", "quality", "director"];
-// Direktor portalni boshqa rol nomidan ko‘rganda faqat shu amallar ishlaydi. Ro‘yxatga faqat bazani o‘zgartirmaydigan amal qo‘shiladi.
-const VIEW = ["home", "me", "notes", "report", "labHome", "labRound", "labHistory", "tickets", "dashboard", "programs", "round", "newsAll", "inquiries", "labs", "audit"];
+// Super administrator – owner belgisi bor direktor. Belgi portal orqali berilmaydi, uni faqat ensureOwner qo‘yadi.
+export const OWNER = "Super administrator";
+const ownerOnly = me => me.owner || fail("Bu amal faqat super administrator uchun.", 403);
+// Super administrator portalni boshqa rol nomidan ko‘rganda faqat shu amallar ishlaydi. Ro‘yxatga faqat bazani o‘zgartirmaydigan amal qo‘shiladi.
+const VIEW = ["home", "me", "notes", "report", "labHome", "labRound", "labHistory", "tickets", "dashboard", "programs", "round", "newsAll", "inquiries", "labs", "audit", "users", "settings"];
 const day = 864e5;
 
 export class AppError extends Error { constructor(m, status = 400) { super(m); this.status = status; } }
@@ -144,7 +147,7 @@ export function createApp(db, sys) {
     }],
 
     /* ---------- Umumiy ---------- */
-    me: ["any", me => ({ id: me.id, name: me.name, email: me.email, role: me.role, roleName: ROLES[me.role], mustChange: !!me.mustChange, org: me.orgId ? db.get("orgs", me.orgId) : null, unread: db.list("notes").filter(n => n.userId === me.id && !n.read).length })],
+    me: ["any", me => ({ id: me.id, name: me.name, email: me.email, role: me.role, roleName: me.owner ? OWNER : ROLES[me.role], owner: !!me.owner, mustChange: !!me.mustChange, org: me.orgId ? db.get("orgs", me.orgId) : null, unread: db.list("notes").filter(n => n.userId === me.id && !n.read).length })],
     notes: ["any", me => db.list("notes").filter(n => n.userId === me.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100)],
     readNotes: ["any", me => { for (const n of db.list("notes")) if (n.userId === me.id && !n.read) db.put("notes", { ...n, read: true }); return { ok: true }; }],
     changePassword: ["any", (me, d) => {
@@ -425,12 +428,13 @@ export function createApp(db, sys) {
       const mail = email(d.email); if (!STAFF.includes(d.role)) fail("Rolni tanlang."); if (db.list("users").some(u => u.email === mail)) fail("Bu email band.");
       const temp = sys.secret(); db.put("users", { id: sys.id(), email: mail, name: str(d.name, "F.I.Sh."), role: d.role, pass: sys.hash(temp), mustChange: true, at: iso(now()) }); audit(me, "Xodim qo‘shildi", mail, ROLES[d.role]); return { temp };
     }],
-    resetUser: [["director"], (me, d) => { const u = must("users", d.id, "Foydalanuvchi"), temp = sys.secret(); db.put("users", { ...u, pass: sys.hash(temp), mustChange: true, epoch: (u.epoch || 0) + 1 }); audit(me, "Parol tiklandi", u.email); return { temp }; }],
-    toggleUser: [["director"], (me, d) => { const u = must("users", d.id, "Foydalanuvchi"); if (u.id === me.id) fail("O‘zingizni o‘chira olmaysiz."); db.put("users", { ...u, disabled: !u.disabled, epoch: (u.epoch || 0) + 1 }); audit(me, u.disabled ? "Hisob yoqildi" : "Hisob o‘chirildi", u.email); return { ok: true }; }],
+    resetUser: [["director"], (me, d) => { const u = must("users", d.id, "Foydalanuvchi"), temp = sys.secret(); if (u.owner) ownerOnly(me); db.put("users", { ...u, pass: sys.hash(temp), mustChange: true, epoch: (u.epoch || 0) + 1 }); audit(me, "Parol tiklandi", u.email); return { temp }; }],
+    toggleUser: [["director"], (me, d) => { const u = must("users", d.id, "Foydalanuvchi"); if (u.id === me.id) fail("O‘zingizni o‘chira olmaysiz."); if (u.owner) ownerOnly(me); db.put("users", { ...u, disabled: !u.disabled, epoch: (u.epoch || 0) + 1 }); audit(me, u.disabled ? "Hisob yoqildi" : "Hisob o‘chirildi", u.email); return { ok: true }; }],
     audit: [["quality", "director"], (me, d) => db.list("audit").sort((a, b) => b.at.localeCompare(a.at)).filter(a => !d.q || `${a.user} ${a.action} ${a.target} ${a.detail}`.toLowerCase().includes(String(d.q).toLowerCase())).slice(0, 300).map(a => me.role === "quality" && a.role === "lab" ? { ...a, user: "Laboratoriya" } : a)],
     /* ---------- Taqdimot uchun namuna ma’lumotlar ---------- */
     // Generator alohida xotirada ishlaydi, haqiqiy yozuvlarga tegmaydi. Qo‘shilgan idlar "sample" yozuvida saqlanadi.
     loadSample: [["director"], me => {
+      ownerOnly(me);
       if (!sys.seed) fail("Bu nusxada namuna yuklash yoqilmagan."); if (db.get("sample", "main")) fail("Namuna ma’lumotlar allaqachon yuklangan.");
       const M = {}, c = x => x && structuredClone(x);
       sys.seed({ list: k => Object.values(M[k] || {}).map(c), get: (k, i) => c(M[k]?.[i]), put: (k, o) => { (M[k] ??= {})[o.id] = c(o); return o; } }, sys);
@@ -448,6 +452,7 @@ export function createApp(db, sys) {
       return { count: ids.length };
     }],
     removeSample: [["director"], me => {
+      ownerOnly(me);
       const s = db.get("sample", "main") || fail("Namuna ma’lumotlar yuklanmagan."), ids = new Set(s.ids), colls = ["programs", "rounds", "orgs", "users", "apps", "results", "feedback", "tickets", "notes", "news", "inquiries", "audit"];
       // Namunaga keyin ulangan yozuvlar ham (masalan, namuna dasturida ochilgan raund) egasiz qolmasligi uchun birga o‘chadi. Jurnalda haqiqiy xodim yozuvlari qoladi.
       const mine = (k, x) => ids.has(x.id) || (k === "audit" ? ids.has(x.userId) : [x.programId, x.roundId, x.orgId, x.userId, ...String(x.link || "").split("-")].some(i => i && ids.has(i)));
@@ -460,10 +465,10 @@ export function createApp(db, sys) {
     saveSettings: [["director"], (me, d) => { const s = { id: "main" }; for (const [k, n] of [["name", "Portal nomi"], ["legal", "Yuridik nomi"], ["address", "Manzil"], ["phone", "Telefon"], ["email", "Email"], ["accreditation", "Akkreditatsiya"], ["hours", "Ish vaqti"]]) s[k] = str(d[k], n, { req: k === "name" }); s.about = str(d.about, "Provayder haqida", { req: false, max: 5000 }); db.put("settings", s); audit(me, "Sozlamalar o‘zgartirildi", s.name); return s; }],
   };
 
-  /** Ko‘rish rejimi: as = "guest", xodim roli yoki "lab:<tashkilot id>". Faqat direktor uchun, faqat o‘qish. */
+  /** Ko‘rish rejimi: as = "guest", xodim roli yoki "lab:<tashkilot id>". Faqat super administrator uchun, faqat o‘qish. */
   const viewer = (real, action, as) => {
     if (!real || real.disabled) fail("Avval tizimga kiring.", 401);
-    if (real.role !== "director" || real.mustChange) fail("Bu amal uchun ruxsatingiz yo‘q.", 403);
+    if (real.role !== "director" || !real.owner || real.mustChange) fail("Bu amal uchun ruxsatingiz yo‘q.", 403);
     if (!VIEW.includes(action)) fail("Ko‘rish rejimida o‘zgartirib bo‘lmaydi.", 403);
     if (as === "guest") return null;
     if (as.startsWith("lab:")) { const o = must("orgs", as.slice(4), "Laboratoriya"); return { id: "", view: true, role: "lab", orgId: o.id, name: o.contact, email: o.email }; }
@@ -483,5 +488,11 @@ export function createApp(db, sys) {
       return def[1](me, data && typeof data === "object" ? data : {});
     },
     audit,
+    /** Super administrator bo‘lmasa, uni belgilaydi: ADMIN_EMAIL egasi, topilmasa eng birinchi direktor. */
+    ensureOwner(mail) {
+      const all = db.list("users").filter(u => u.role === "director"); if (all.some(u => u.owner)) return;
+      const u = all.find(x => x.email === mail) || all.find(x => !x.disabled); if (!u) return;
+      db.put("users", { ...u, owner: true }); audit(null, "Super administrator belgilandi", u.email);
+    },
   };
 }
