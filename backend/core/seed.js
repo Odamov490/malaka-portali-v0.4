@@ -91,6 +91,8 @@ export function seed(db, sys) {
   const t1 = db.list("tickets")[0].id; go(-58); app.call(staff.quality, "ackTicket", { id: t1 }); go(-50);
   app.call(staff.quality, "closeTicket", { id: t1, finding: "Hisob qayta tekshirildi, xato topilmadi. Tayinlangan qiymat A algoritmi bilan olingan.", decision: "Laboratoriyaga hisoblash tartibi yuborildi. Natija o‘zgarmaydi." });
   go(-1); app.call(labs[2].uid, "openTicket", { kind: "complaint", roundId: "", text: "Namuna kuryerdan kechikib keldi, yetkazish muddati haqida oldinroq xabar berilsa." });
+  const words = ["Yo‘riqnoma tushunarli, muddatlar qulay.", "Hisobotdagi grafiklar foydali bo‘ldi.", "", "Namuna hajmini biroz ko‘paytirsangiz yaxshi bo‘lardi.", ""];
+  for (const q of db.list("rounds").filter(q => q.stage === "published")) { T = Date.parse(q.report.at) + 3 * D; for (const [i, a] of db.list("apps").filter(a => a.roundId === q.id).slice(0, 5).entries()) app.call(labs[i].uid, "sendFeedback", { appId: a.id, instruction: 5 - (i % 2), sample: i === 3 ? 3 : 5, report: 4 + (i % 2), text: words[i] }); }
   const news = [
     [-90, "Standart", "Konsensus qiymat uchun kamida 12 ishtirokchi", "O‘ZAK.R-11 tayinlangan qiymatni tanlash tartibini belgilaydi.", "O‘zbekiston akkreditatsiya markazining O‘ZAK.R-11 qo‘llanmasida (02-00 tahrir) tayinlangan qiymat manbalari afzallik tartibida keltirilgan: sertifikatlangan standart namuna, qiymati oldindan ma’lum namuna tayyorlash, etalon bo‘yicha kalibrlash, ekspert laboratoriya qiymati, so‘ng kamida 12 ishtirokchi natijasidan robast baho.\n\nShuning uchun ishtirokchilar soni ko‘p bo‘lgan raundlarda baho ishonchliroq chiqadi. Hamkasb laboratoriyalaringizga ham raund haqida xabar bering.", ""],
     [-52, "Maslahat", "Natija topshirishda eng ko‘p uchraydigan to‘rt xato", "Birlik, kasr xonalari, noaniqlik va muddat.", "1. Birlik. Natijani yo‘riqnomadagi birlikda bering, mg/l o‘rniga µg/l yozilsa natija qo‘pol xato hisoblanadi.\n2. Kasr xonalari. Portalda ko‘rsatilgan sondan ortiq yoki kam yaxlitlamang.\n3. Noaniqlik. U kengaytirilgan noaniqlik, unga qamrov koeffitsiyenti k ni qo‘shib yozing.\n4. Muddat. Oxirgi kunga qoldirmang: muddatdan keyin portal natija qabul qilmaydi.", ""],
@@ -98,5 +100,8 @@ export function seed(db, sys) {
   ];
   for (const [d, kind, title, sum, body, link] of news) { go(d); app.call(C, "saveNews", { kind, title, summary: sum, body, link, published: true }); }
   go(-2); app.call(null, "ask", { kind: "program", name: "Botir Olimov", org: "Namuna sut kombinati", contact: "+998 71 555 01 77", text: "Sut mahsulotlaridagi yog‘ miqdori bo‘yicha dastur ochish rejangiz bormi?", agree: true });
+  go(-1); app.call(null, "ask", { kind: "question", name: "Madina Sultonova", org: "Namuna tahlil markazi", contact: "+998 71 555 01 78", text: "Akkreditatsiyasi yo‘q laboratoriya ham raundda qatnasha oladimi?", agree: true });
+  go(-5); app.call(null, "ask", { kind: "partner", name: "Ravshan Aminov", org: "Namuna metrologiya xizmati", contact: "+998 71 555 01 79", text: "Referent laboratoriya sifatida hamkorlik qilmoqchimiz.", agree: true });
+  app.call(C, "closeInquiry", { id: db.list("inquiries").find(q => q.kind === "partner").id, answer: "Telefon orqali bog‘lanildi, uchrashuv belgilandi." });
   for (const x of db.list("notes")) if (Date.parse(x.at) < real - 14 * D) db.put("notes", { ...x, read: true });
 }

@@ -55,6 +55,10 @@ Sozlamalar `portal/.env` faylida (`ADMIN_EMAIL`, `PORTAL_PORT`), u gitga tushmay
 
 Direktor / administrator sahifa tepasidagi “Kim sifatida ko‘rasiz” ro‘yxatidan mehmon, xodim roli yoki aniq laboratoriyani tanlab, portalni uning ko‘zi bilan ko‘radi. Bu rejim faqat o‘qish uchun: server har qanday o‘zgartirishni rad etadi. Laboratoriyaning qoralamasi va baholash bosqichigacha topshirgan natijasi yashirin qoladi.
 
+## Taqdimot uchun namuna
+
+Administrator “Provayder” sahifasining pastida namuna ma’lumotlarni yuklaydi va olib tashlaydi. Olib tashlashda faqat namuna va unga ulangan yozuvlar o‘chadi. Namuna hisoblariga tayyor parol berilmaydi: kerak bo‘lsa, “Foydalanuvchilar” sahifasida “Parolni tiklash” orqali vaqtinchalik parol oling.
+
 ## Standart bandlari
 
 | Talab | Portalda |

@@ -117,6 +117,7 @@ export function createApp(db, sys) {
       const rounds = db.list("rounds").filter(r => !r.cancelled && db.get("programs", r.programId)?.active && (r.stage !== "plan" || r.announced));
       return {
         settings: settings(),
+        ...(sys.seed ? { sample: !!db.get("sample", "main") } : {}),
         programs: db.list("programs").filter(p => p.active).map(publicProgram),
         rounds: rounds.map(r => ({ ...publicRound(r), summary: summary(r) })).sort((a, b) => a.dates.regClose.localeCompare(b.dates.regClose)),
         news: db.list("news").filter(n => n.published).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200).map(publicNews),
@@ -221,7 +222,7 @@ export function createApp(db, sys) {
     tickets: ["any", me => db.list("tickets").filter(t => me.role !== "lab" || t.orgId === me.orgId).sort((a, b) => b.at.localeCompare(a.at)).map(t => ({ ...t, ...(me.role === "tech" ? { by: "", orgId: "" } : {}), org: me.role === "lab" || me.role === "quality" || seesNames(me) ? orgName(t.orgId) : "Yashirin", round: t.roundId ? db.get("rounds", t.roundId)?.code : "", late: t.status !== "closed" && localDate(now()) > (t.ackAt ? t.dueAnswer : t.dueAck) }))],
     openTicket: [["lab"], (me, d) => {
       if (d.roundId && !db.list("apps").some(a => a.roundId === d.roundId && a.orgId === me.orgId)) fail("Bu raundda qatnashmagansiz.", 403);
-      const t0 = now(), n = db.list("tickets").length + 1;
+      const t0 = now(), n = Math.max(0, ...db.list("tickets").map(t => Number(t.no.split("-")[2]) || 0)) + 1;
       const t = { id: sys.id(), no: `SH-${localDate(t0).slice(0, 4)}-${String(n).padStart(3, "0")}`, kind: d.kind === "appeal" ? "appeal" : "complaint", orgId: me.orgId, by: me.name, roundId: d.roundId || "", text: str(d.text, "Mazmuni", { max: 4000 }), status: "new", at: iso(t0), dueAck: localDate(addWorkdays(t0, 3)), dueAnswer: localDate(addWorkdays(t0, 15)) };
       db.put("tickets", t); audit(me, t.kind === "appeal" ? "Apellyatsiya berildi" : "Shikoyat berildi", t.no);
       notify({ roles: ["quality", "director"] }, `Yangi murojaat: ${t.no}`, "tickets"); return { no: t.no };
@@ -427,6 +428,34 @@ export function createApp(db, sys) {
     resetUser: [["director"], (me, d) => { const u = must("users", d.id, "Foydalanuvchi"), temp = sys.secret(); db.put("users", { ...u, pass: sys.hash(temp), mustChange: true, epoch: (u.epoch || 0) + 1 }); audit(me, "Parol tiklandi", u.email); return { temp }; }],
     toggleUser: [["director"], (me, d) => { const u = must("users", d.id, "Foydalanuvchi"); if (u.id === me.id) fail("O‘zingizni o‘chira olmaysiz."); db.put("users", { ...u, disabled: !u.disabled, epoch: (u.epoch || 0) + 1 }); audit(me, u.disabled ? "Hisob yoqildi" : "Hisob o‘chirildi", u.email); return { ok: true }; }],
     audit: [["quality", "director"], (me, d) => db.list("audit").sort((a, b) => b.at.localeCompare(a.at)).filter(a => !d.q || `${a.user} ${a.action} ${a.target} ${a.detail}`.toLowerCase().includes(String(d.q).toLowerCase())).slice(0, 300).map(a => me.role === "quality" && a.role === "lab" ? { ...a, user: "Laboratoriya" } : a)],
+    /* ---------- Taqdimot uchun namuna ma’lumotlar ---------- */
+    // Generator alohida xotirada ishlaydi, haqiqiy yozuvlarga tegmaydi. Qo‘shilgan idlar "sample" yozuvida saqlanadi.
+    loadSample: [["director"], me => {
+      if (!sys.seed) fail("Bu nusxada namuna yuklash yoqilmagan."); if (db.get("sample", "main")) fail("Namuna ma’lumotlar allaqachon yuklangan.");
+      const M = {}, c = x => x && structuredClone(x);
+      sys.seed({ list: k => Object.values(M[k] || {}).map(c), get: (k, i) => c(M[k]?.[i]), put: (k, o) => { (M[k] ??= {})[o.id] = c(o); return o; } }, sys);
+      for (const [k, f, n] of [["programs", "code", "Dastur kodi"], ["rounds", "code", "Raund kodi"], ["users", "email", "Email"]]) { const used = new Set(db.list(k).map(x => x[f])), x = Object.values(M[k]).find(x => used.has(x[f])); if (x) fail(`${n} band: ${x[f]}. Namuna yuklanmadi.`); }
+      // Namuna direktori kerak emas: uning xabarlari shu administratorga beriladi. Namuna paroli kodda ochiq, shuning uchun almashtiriladi.
+      const boss = Object.values(M.users).find(u => u.role === "director").id, pass = sys.hash(sys.secret() + sys.secret()); delete M.users[boss];
+      for (const u of Object.values(M.users)) u.pass = pass;
+      for (const n of Object.values(M.notes)) if (n.userId === boss) n.userId = me.id;
+      const no0 = Math.max(0, ...db.list("tickets").map(t => Number(t.no.split("-")[2]) || 0));
+      for (const [i, t] of Object.values(M.tickets).entries()) { const old = t.no; t.no = `${old.slice(0, 8)}${String(no0 + i + 1).padStart(3, "0")}`; for (const n of Object.values(M.notes)) n.text = n.text.replace(old, t.no); for (const a of Object.values(M.audit)) if (a.target === old) a.target = t.no; }
+      const s = settings(), filled = {}; for (const [k, v] of Object.entries(M.settings.main)) if (k !== "id" && !s[k] && v) filled[k] = v;
+      db.put("settings", { ...s, ...filled }); delete M.settings;
+      const ids = []; for (const [k, all] of Object.entries(M)) for (const o of Object.values(all)) { db.put(k, o); ids.push(o.id); }
+      db.put("sample", { id: "main", at: iso(now()), ids, filled }); audit(me, "Namuna ma’lumotlar yuklandi", "Portal", `${ids.length} yozuv`);
+      return { count: ids.length };
+    }],
+    removeSample: [["director"], me => {
+      const s = db.get("sample", "main") || fail("Namuna ma’lumotlar yuklanmagan."), ids = new Set(s.ids), colls = ["programs", "rounds", "orgs", "users", "apps", "results", "feedback", "tickets", "notes", "news", "inquiries", "audit"];
+      // Namunaga keyin ulangan yozuvlar ham (masalan, namuna dasturida ochilgan raund) egasiz qolmasligi uchun birga o‘chadi. Jurnalda haqiqiy xodim yozuvlari qoladi.
+      const mine = (k, x) => ids.has(x.id) || (k === "audit" ? ids.has(x.userId) : [x.programId, x.roundId, x.orgId, x.userId, ...String(x.link || "").split("-")].some(i => i && ids.has(i)));
+      let count = 0; for (const k of colls) for (const x of db.list(k)) if (mine(k, x)) { ids.add(x.id); db.del(k, x.id); count++; }
+      const st = settings(); for (const [k, v] of Object.entries(s.filled)) if (st[k] === v) st[k] = "";
+      db.put("settings", st); db.del("sample", "main"); audit(me, "Namuna ma’lumotlar olib tashlandi", "Portal", `${count} yozuv`);
+      return { count };
+    }],
     settings: [["director"], () => settings()],
     saveSettings: [["director"], (me, d) => { const s = { id: "main" }; for (const [k, n] of [["name", "Portal nomi"], ["legal", "Yuridik nomi"], ["address", "Manzil"], ["phone", "Telefon"], ["email", "Email"], ["accreditation", "Akkreditatsiya"], ["hours", "Ish vaqti"]]) s[k] = str(d[k], n, { req: k === "name" }); s.about = str(d.about, "Provayder haqida", { req: false, max: 5000 }); db.put("settings", s); audit(me, "Sozlamalar o‘zgartirildi", s.name); return s; }],
   };

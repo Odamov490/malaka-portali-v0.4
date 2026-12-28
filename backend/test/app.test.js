@@ -89,3 +89,24 @@ test("Ko‘rish rejimi: faqat direktor, faqat o‘qish, natija sir", () => {
   for (const w of ["saveResults", "readNotes", "changePassword", "approve", "ask", "register", "saveSettings"]) for (const v of ["guest", "tech", L]) no(() => as(v, w, {}), /Ko‘rish/);
   C("moveStage", { id }); assert.equal(as(L, "labRound", { id }).result.values[an].raw, "7,77");
 });
+test("Namuna: yuklanadi, haqiqiy ma’lumotga tegmay to‘liq olib tashlanadi", async () => {
+  const { seed, DEMO_PASSWORD } = await import("../core/seed.js"), M = {}, c = structuredClone; let k = 0;
+  const db = { list: x => Object.values(M[x] || {}).map(v => c(v)), get: (x, i) => M[x]?.[i] && c(M[x][i]), put: (x, o) => { (M[x] ??= {})[o.id] = c(o); return o; }, del: (x, i) => { delete M[x]?.[i]; } };
+  const app = createApp(db, { now: Date.now, id: () => "real" + k++, secret: () => "tasodifiy" + k++, random: Math.random, hash: p => "h" + p, verify: (p, h) => h === "h" + p, seed });
+  db.put("users", { id: "boss", email: "b@x.uz", name: "B", role: "director", pass: "hx" }); const B = (a, d, as) => app.call("boss", a, d, as);
+  B("saveSettings", { name: "Mening portalim", phone: "123" });
+  app.call(null, "register", { org: "Haqiqiy", stir: "300000000", lab: "L", region: "R", address: "A", contact: "S", phone: "1", email: "real@x.uz", password: "0123456789", agree: true }); const real = db.list("users").find(u => u.email === "real@x.uz"); B("decideLab", { id: real.orgId, accept: true });
+  app.call(real.id, "openTicket", { kind: "complaint", text: "Haqiqiy" }); const before = c(M);
+  no(() => app.call(real.id, "loadSample"), /ruxsat/); no(() => B("loadSample", {}, "tech"), /Ko‘rish/); B("loadSample"); no(() => B("loadSample"), /allaqachon/);
+  const h = app.call(null, "home"); assert.ok(h.sample && h.rounds.length >= 6 && h.news.length >= 6); assert.equal(h.settings.name, "Mening portalim"); assert.equal(h.settings.phone, "123"); assert.ok(h.settings.address);
+  assert.equal(db.list("users").filter(u => u.role === "director").length, 1); assert.ok(!db.list("users").some(u => u.pass === "h" + DEMO_PASSWORD)); assert.ok(B("notes").length);
+  for (const r of h.rounds) B("round", { id: r.id }); for (const o of B("labs")) { B("labHome", {}, "lab:" + o.id); B("labHistory", {}, "lab:" + o.id); }
+  // Namunaga ulangan haqiqiy yozuvlar: ariza, murojaat, yangi raund
+  const open = h.rounds.find(r => r.stage === "registration"); app.call(real.id, "apply", { roundId: open.id }); app.call(real.id, "openTicket", { kind: "complaint", text: "Ikkinchi" });
+  B("saveRound", { programId: open.programId, code: "YANGI", regOpen: "2026-01-01", regClose: "2026-01-02", ship: "2026-01-03", deadline: "2026-01-04", report: "2026-01-05", announced: true });
+  assert.equal(new Set(db.list("tickets").map(t => t.no)).size, 4); B("removeSample");
+  for (const x of ["programs", "rounds", "apps", "results", "feedback", "inquiries", "news", "sample"]) assert.equal(db.list(x).length, 0, x);
+  for (const x of ["users", "orgs", "settings"]) assert.deepEqual(db.list(x), Object.values(before[x]), x);
+  assert.deepEqual(db.list("tickets").map(t => t.text), ["Haqiqiy", "Ikkinchi"]); assert.ok(db.list("audit").every(a => !a.userId || ["boss", real.id].includes(a.userId)));
+  app.call(null, "home"); B("dashboard"); B("loadSample"); B("removeSample");
+});

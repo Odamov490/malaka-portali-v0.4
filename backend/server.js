@@ -24,7 +24,7 @@ const tx = f => { sql.exec("BEGIN IMMEDIATE"); try { const r = f(); sql.exec("CO
 const hash = p => { const s = crypto.randomBytes(16); return `${s.toString("hex")}:${crypto.scryptSync(p, s, 32).toString("hex")}`; };
 const verify = (p, h) => { const [s, k] = h.split(":"); return crypto.timingSafeEqual(Buffer.from(k, "hex"), crypto.scryptSync(p, Buffer.from(s, "hex"), 32)); };
 const sys = { now: () => Date.now(), id: () => crypto.randomBytes(8).toString("hex"), secret: () => crypto.randomBytes(9).toString("base64url"), random: () => crypto.randomInt(2 ** 32) / 2 ** 32, hash, verify };
-const app = createApp(db, sys), DUMMY = hash("x");
+const app = createApp(db, DEMO ? sys : { ...sys, seed }), DUMMY = hash("x");
 
 if (!db.list("users").length) tx(() => {
   if (DEMO) { seed(db, sys); console.log(`Namuna hisoblar paroli: ${DEMO_PASSWORD}`); }
