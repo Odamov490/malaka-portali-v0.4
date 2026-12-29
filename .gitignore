@@ -3,3 +3,4 @@ backend/backups/
 *.sqlite*
 .env
 demo/dist/
+node_modules/

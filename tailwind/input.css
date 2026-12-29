@@ -1,0 +1,17 @@
+/* Manba shu yerda, natija frontend/tailwind.css ga yig‘iladi: cd tailwind && npm install && npm run build
+   Klasslar "tw:" bilan boshlanadi, shuning uchun style.css dagi nomlar bilan to‘qnashmaydi. Preflight ataylab ulanmagan. */
+@import "tailwindcss/theme.css" prefix(tw);
+@import "tailwindcss/utilities.css" prefix(tw) source(none);
+@source "../frontend/*.js";
+
+@theme inline {
+  --color-ink: var(--ink); --color-mute: var(--mute); --color-line: var(--line); --color-soft: var(--soft); --color-paper: var(--bg); --color-link: var(--link);
+  --color-ariza: light-dark(#0b4a57, #2a8ea1); --color-sinov: light-dark(#7fb8c4, #2b6470); --color-hisobot: light-dark(#d3dee0, #395560);
+  --color-onsinov: light-dark(#10252b, #ffffff); --color-bugun: #e2492a;
+}
+@theme {
+  --animate-grow: grow .7s cubic-bezier(.2, .8, .3, 1) both;
+  --animate-shine: shine 2.6s ease-in-out infinite;
+  @keyframes grow { from { transform: scaleX(0); } }
+  @keyframes shine { 0% { transform: translateX(-100%); } 60%, 100% { transform: translateX(350%); } }
+}

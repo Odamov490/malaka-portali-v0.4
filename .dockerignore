@@ -6,3 +6,5 @@ demo/dist
 .git
 compose.yaml
 .env*
+tailwind
+node_modules

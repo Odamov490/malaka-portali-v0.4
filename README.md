@@ -42,6 +42,10 @@ Portal Docker Compose loyihasi sifatida ishlaydi va internetga Cloudflare Tunnel
 
 Sozlamalar `portal/.env` faylida (`ADMIN_EMAIL`, `PORTAL_PORT`), u gitga tushmaydi. Baza va zaxira nusxalar `malaka-portali_data` va `malaka-portali_backups` Docker disklarida turadi. Kod yangilanishi ularga tegmaydi. **`docker compose down -v` bermang**, u bazani ham, nusxalarni ham o‘chiradi.
 
+## Tailwind
+
+Yangi ko‘rinishlar Tailwind klasslari bilan yozilishi mumkin (`tw:` bilan boshlanadi). Tayyor fayl `frontend/tailwind.css` gitda turadi, shuning uchun serverga hech narsa o‘rnatilmaydi. Klass qo‘shsangiz, uni qayta yig‘ing: `cd tailwind && npm install && npm run build`.
+
 ## Rollar
 
 | Rol | Vazifasi |
