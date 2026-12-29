@@ -31,9 +31,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:0 0 24px}.tabs a{flex:none;padding:11px 14px;text-decoration:none;color:var(--mute);border-bottom:3px solid transparent}.tabs a[aria-current]{color:var(--ink);font-weight:600;border-color:#ff7a5c}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 28px;margin:0 0 28px;padding:0}.figs div{border-top:1px solid var(--line);padding:12px 0}.figs dt{color:var(--mute);font-size:14px}.figs dd{margin:0;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}.figs.s dd{font-size:19px;overflow-wrap:anywhere}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 40px}
-form.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px 22px;max-width:980px}form.f>.w{grid-column:1/-1}
+/* Maydon (.fl) ikki qatorni egallaydi: yozuv va katak. Subgrid tufayli bir qatordagi yozuvlar ham, kataklar ham bir chiziqda turadi. */
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--m,250px)),1fr));gap:18px 22px;max-width:980px}.f>.w{grid-column:1/-1}
+.fl{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;grid-row:span 2;row-gap:5px}.fl>label{align-self:start}.fl>label small{display:inline;margin-left:8px}.fl>input,.fl>select,.fl>textarea{margin-top:0}
+.f>[data-x]:not([hidden]),.f>[data-s]:not([hidden]){display:contents}
+.g2,.g3,.g4{grid-template-columns:minmax(0,1fr)}@media(min-width:600px){.g2,.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(min-width:900px){.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g3>.s2{grid-column:span 2}}.wide{max-width:none}
 label,.lab{display:block;font-size:15px;font-weight:500}label small{display:block;font-weight:400;color:var(--mute)}
-input,select,textarea{width:100%;min-height:44px;margin-top:5px;padding:9px 11px;font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:1px solid light-dark(#94a9ae,#4a666f);border-radius:6px}textarea{min-height:96px;resize:vertical}
+input,select,textarea{width:100%;min-height:48px;margin-top:5px;padding:9px 11px;font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:1px solid light-dark(#94a9ae,#4a666f);border-radius:6px}textarea{min-height:96px;resize:vertical;field-sizing:content}
 label.c{display:flex;gap:10px;align-items:flex-start;font-weight:400}label.c input{width:20px;min-height:20px;height:20px;margin:2px 0 0;flex:none}
 .err{color:var(--bad);font-weight:500;margin:0}.note{background:var(--soft);padding:14px 18px;border-radius:7px;margin:0 0 20px}.note.w{background:var(--warnb)}.note.r{background:var(--badb)}.note p:last-child,.note ul:last-child{margin-bottom:0}.note ul{margin:0;padding-left:20px}
 fieldset{border:0;border-top:1px solid var(--line);padding:16px 0 4px;margin:0 0 12px}legend{font-weight:600;font-size:17px;padding:0 12px 0 0}
