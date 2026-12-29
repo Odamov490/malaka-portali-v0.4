@@ -21,7 +21,7 @@ export const draw = {
   },
   // Bosh sahifa uchun sodda ko‘rinish: to‘g‘ri qiymat chizig‘i va atrofida laboratoriyalar (doiralar ustma-ust taxlanadi)
   target(d, W) {
-    const H = 262, base = 208, top = 60, R = W > 480 ? 16 : 11, X = z => W / 2 + z * (W - 2 * R) / 8, f = z => (d.xpt + z * d.sigma).toFixed(1).replace(".", ","), put = [];
+    const H = 262, base = 208, top = 60, R = W > 480 ? 16 : 11, X = z => W / 2 + z * (W - 2 * R) / 8, f = z => (d.xpt + z * d.sigma).toFixed(d.decimals).replace(".", ","), put = [];
     let s = `<rect x="${X(-2)}" y="${top}" width="${X(2) - X(-2)}" height="${base - top}" fill="#8fdcc02e"/><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="currentColor" stroke-opacity=".5"/>`;
     for (const z of [-3, -2, 2, 3]) s += `<line x1="${X(z)}" x2="${X(z)}" y1="${top}" y2="${base}" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 4"/>` + T(X(z), base + 20, f(z));
     s += `<line x1="${X(0)}" x2="${X(0)}" y1="26" y2="${base}" stroke="currentColor" stroke-width="2"/>` + T(X(0), 16, `To‘g‘ri qiymat: ${f(0)} ${d.unit}`, "middle", 'font-weight="700"') + T(X(0), base + 20, f(0), "middle", 'font-weight="700"') + T(W / 2, base + 44, `O‘lchangan qiymat, ${d.unit}`);

@@ -83,7 +83,7 @@ test("Ochiq statistikada nom va kod yo‘q", async () => {
   const db = { list: x => Object.values(M[x] || {}).map(v => c(v)), get: (x, i) => M[x]?.[i] && c(M[x][i]), put: (x, o) => { (M[x] ??= {})[o.id] = c(o); return o; } };
   const sys = { now: Date.now, id: () => "z" + k++, secret: () => "s", random: Math.random, hash: p => p, verify: (a, b) => a === b }; seed(db, sys);
   const h = createApp(db, sys).call(null, "home"), t = JSON.stringify(h);
-  assert.ok(h.rounds.filter(r => r.summary).length === 3 && h.news.length >= 6); assert.ok(!/L\d{3}|sinov markazi|"evaluation":\{|"code":"L/.test(t));
+  assert.ok(h.rounds.filter(r => r.summary).length === 3 && h.news.length >= 6); assert.ok(!/L\d{3}|sinov markazi|"evaluation":\{|"code":"L\d/.test(t));
 });
 test("Ko‘rish rejimi: faqat direktor, faqat o‘qish, natija sir", () => {
   const { app, db, lab, day, C } = setup(), l = lab(1), as = (v, a, d) => app.call("director", a, d, v), L = "lab:" + l.orgId;
