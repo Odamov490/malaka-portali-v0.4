@@ -66,6 +66,20 @@ test("Super administrator: oddiy direktor ko‘rish rejimi va namunani ishlata o
   app.ensureOwner("d2@x.uz"); assert.ok(!db.get("users", "d2").owner); // belgilangan bo‘lsa, o‘zgarmaydi
   for (const [mail, want] of [["d2@x.uz", "d2"], ["yoq@x.uz", "director"]]) { for (const u of db.list("users")) db.put("users", { ...u, owner: undefined }); app.ensureOwner(mail); assert.deepEqual(db.list("users").filter(u => u.owner).map(u => u.id), [want]); }
 });
+test("Laboratoriya: rad etish, qayta yuborish, shartnomani bekor qilish va tiklash", () => {
+  const { app, db, lab, day, C } = setup(), l = lab(1), id = l.orgId, B = (a, d) => app.call("director", a, d), org = () => db.get("orgs", id);
+  const form = { org: "Tuzatilgan", stir: "311111111", lab: "Lab", region: "R", address: "A2", contact: "Yangi", phone: "2" };
+  no(() => app.call(l.id, "resubmitLab", form), /rad etilgan/); no(() => C("decideLab", { id }), /Sabab/); C("decideLab", { id, reason: "STIR xato" }); no(() => C("decideLab", { id, reason: "x" }), /ko‘rib chiqilgan/);
+  no(() => app.call(l.id, "resubmitLab", { ...form, stir: "12" }), /STIR/); app.call(l.id, "resubmitLab", { ...form, status: "active" });
+  assert.deepEqual([org().status, org().name, org().lastReason, org().reason, org().email], ["pending", "Tuzatilgan", "STIR xato", "", "l1@x.uz"]); assert.equal(db.get("users", l.id).pass, l.pass);
+  assert.ok(app.call("coordinator", "notes").some(n => /qayta yubordi/.test(n.text))); no(() => B("endLab", { id, reason: "x" }), /tasdiqlangan/); C("decideLab", { id, accept: true });
+  C("saveProgram", PROG); const [r1, r2] = ["R1", "R2"].map(code => { const r = C("saveRound", { programId: db.list("programs")[0].id, code, regOpen: day(0), regClose: day(5), ship: day(6), deadline: day(20), report: day(30), instruction: "Y" }).id; C("moveStage", { id: r, confirm: true }); app.call(l.id, "apply", { roundId: r }); C("decideApp", { id: db.list("apps").find(a => a.roundId === r).id, accept: true }); return r; });
+  C("moveStage", { id: r1 });
+  for (const a of ["endLab", "restoreLab"]) for (const u of [l.id, "coordinator", "tech", "quality"]) no(() => app.call(u, a, { id, reason: "x" }), /ruxsat/); no(() => B("endLab", { id }), /Sabab/);
+  assert.equal(B("endLab", { id, reason: "To‘lov yo‘q" }).count, 1); const st = r => db.list("apps").find(a => a.roundId === r).status; assert.deepEqual([st(r1), st(r2)], ["accepted", "rejected"]);
+  app.call(l.id, "labRound", { id: r1 }); no(() => app.call(l.id, "apply", { roundId: r2 }), /Shartnoma/); no(() => app.call(l.id, "resubmitLab", form), /rad etilgan/); no(() => C("decideLab", { id, accept: true }), /direktor/);
+  B("restoreLab", { id }); assert.equal(org().status, "active"); app.call(l.id, "apply", { roundId: r2 });
+});
 test("Yordamchilar", () => {
   assert.equal(parseNum("1 234,5"), 1234.5); assert.ok(Number.isNaN(parseNum("1,2,3"))); assert.ok(Number.isNaN(parseNum("")));
   assert.equal(localDate(addWorkdays(Date.parse("2026-03-05T06:00:00Z"), 3)), "2026-03-10"); // payshanba + 3 ish kuni = seshanba

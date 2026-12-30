@@ -80,6 +80,13 @@ export function createApp(db, sys) {
     fail("Bo‘sh ishtirokchi kodi qolmadi.");
   };
 
+  // Laboratoriya ma’lumotlari: ro‘yxatdan o‘tishda va rad etilgan arizani qayta yuborishda bir xil tekshiriladi.
+  const orgForm = d => {
+    const o = { name: str(d.org, "Tashkilot nomi"), stir: str(d.stir, "STIR", { max: 9 }), lab: str(d.lab, "Laboratoriya nomi"), region: str(d.region, "Hudud"), address: str(d.address, "Manzil"), accreditation: str(d.accreditation, "Akkreditatsiya raqami", { req: false }), contact: str(d.contact, "Mas’ul shaxs"), phone: str(d.phone, "Telefon", { max: 40 }) };
+    if (!/^\d{9}$/.test(o.stir)) fail("STIR 9 ta raqamdan iborat bo‘ladi.");
+    return o;
+  };
+
   const publicProgram = p => ({ id: p.id, code: p.code, title: p.title, field: p.field, matrix: p.matrix, objective: p.objective, criteria: p.criteria, assigned: p.assigned, evaluation: p.evaluation, confidentiality: p.confidentiality, frequency: p.frequency, analytes: p.analytes });
   const publicRound = r => {
     const p = db.get("programs", r.programId);
@@ -134,8 +141,7 @@ export function createApp(db, sys) {
     }],
     register: ["public", (_, d) => {
       const mail = email(d.email), pw = password(d.password);
-      const org = { id: sys.id(), name: str(d.org, "Tashkilot nomi"), stir: str(d.stir, "STIR", { max: 9 }), lab: str(d.lab, "Laboratoriya nomi"), region: str(d.region, "Hudud"), address: str(d.address, "Manzil"), accreditation: str(d.accreditation, "Akkreditatsiya raqami", { req: false }), contact: str(d.contact, "Mas’ul shaxs"), phone: str(d.phone, "Telefon", { max: 40 }), email: mail, status: "pending", at: iso(now()) };
-      if (!/^\d{9}$/.test(org.stir)) fail("STIR 9 ta raqamdan iborat bo‘ladi.");
+      const org = { id: sys.id(), ...orgForm(d), email: mail, status: "pending", at: iso(now()) };
       if (!d.agree) fail("Maxfiylik shartlariga rozilik bildiring.");
       if (db.list("users").some(u => u.email === mail)) fail("Bu email bilan ro‘yxatdan o‘tib bo‘lmaydi. Hisobingiz bo‘lsa, kiring.");
       org.consentAt = iso(now());
@@ -173,8 +179,15 @@ export function createApp(db, sys) {
         return { ...labApp(a), round: publicRound(r), open: open(r), submittedAt: res?.submittedAt || null, draft: !!res && !res.submittedAt };
       }).sort((a, b) => b.at.localeCompare(a.at));
     }],
+    resubmitLab: [["lab"], (me, d) => {
+      const o = must("orgs", me.orgId, "Laboratoriya"); if (o.status !== "rejected") fail("Faqat rad etilgan arizani qayta yuborish mumkin.");
+      const n = { ...o, ...orgForm(d), status: "pending", reason: "", lastReason: o.reason, resentAt: iso(now()) };
+      db.put("orgs", n); db.put("users", { ...me, name: n.contact }); audit(me, "Laboratoriya arizani qayta yubordi", n.name);
+      notify({ roles: ["coordinator", "director"] }, `Laboratoriya arizani tuzatib, qayta yubordi: ${n.name}`, "labs"); return { ok: true };
+    }],
     apply: [["lab"], (me, d) => {
       const r = round(d.roundId), org = db.get("orgs", me.orgId);
+      if (org.status === "ended") fail("Shartnoma bekor qilingan, yangi raundga ariza bera olmaysiz.");
       if (org.status !== "active") fail("Laboratoriyangiz hali tasdiqlanmagan. Tasdiqlangach ariza bera olasiz.");
       if (r.stage !== "registration" || r.cancelled || localDate(now()) > r.dates.regClose) fail("Bu raundga ariza qabul qilish yopilgan.");
       if (db.list("apps").some(a => a.roundId === r.id && a.orgId === me.orgId && a.status !== "rejected")) fail("Bu raundga arizangiz bor.");
@@ -419,9 +432,26 @@ export function createApp(db, sys) {
     labs: [["coordinator", "director"], () => db.list("orgs").sort((a, b) => (a.status !== "pending") - (b.status !== "pending") || a.name.localeCompare(b.name)).map(o => ({ ...o, rounds: db.list("apps").filter(a => a.orgId === o.id && a.status === "accepted").length }))],
     decideLab: [["coordinator", "director"], (me, d) => {
       const o = must("orgs", d.id, "Laboratoriya"), st = d.accept ? "active" : "rejected";
+      if (o.status === "ended") fail("Shartnoma bekor qilingan. Uni direktor qayta tiklaydi.");
+      if (d.accept ? o.status === "active" : o.status !== "pending") fail("Laboratoriya arizasi allaqachon ko‘rib chiqilgan.");
       const reason = d.accept ? "" : str(d.reason, "Sabab", { max: 500 });
       db.put("orgs", { ...o, status: st, reason }); audit(me, d.accept ? "Laboratoriya tasdiqlandi" : "Laboratoriya rad etildi", o.name, reason);
-      notify({ org: o.id }, d.accept ? "Laboratoriyangiz tasdiqlandi. Endi raundlarga ariza bera olasiz" : `Ro‘yxatdan o‘tish rad etildi: ${reason}`, "calendar"); return { ok: true };
+      notify({ org: o.id }, d.accept ? "Laboratoriyangiz tasdiqlandi. Endi raundlarga ariza bera olasiz" : `Ro‘yxatdan o‘tish rad etildi. Sabab: ${reason}. Ma’lumotlarni tuzatib, qayta yuborishingiz mumkin`, d.accept ? "calendar" : "cabinet"); return { ok: true };
+    }],
+    // Namuna yuborish boshlanmagan raundlardagi arizalar bekor bo‘ladi. Boshlangan raund oxirigacha boradi: natija va hisobot laboratoriyada qoladi.
+    endLab: [["director"], (me, d) => {
+      const o = must("orgs", d.id, "Laboratoriya"); if (o.status !== "active") fail("Faqat tasdiqlangan laboratoriya bilan shartnoma bekor qilinadi.");
+      const reason = str(d.reason, "Sabab", { max: 500 }); let count = 0;
+      for (const a of db.list("apps")) if (a.orgId === o.id && ["new", "accepted"].includes(a.status) && stageIx(round(a.roundId)) < 2) {
+        db.put("apps", { ...a, status: "rejected", code: null, reason: `Shartnoma bekor qilingan: ${reason}`, decidedAt: iso(now()), decidedBy: me.name }); count++;
+      }
+      db.put("orgs", { ...o, status: "ended", reason, endedAt: iso(now()) }); audit(me, "Shartnoma bekor qilindi", o.name, count ? `${reason}. Bekor bo‘lgan arizalar: ${count}` : reason);
+      notify({ org: o.id }, `Shartnoma bekor qilindi. Sabab: ${reason}`, "cabinet"); return { count };
+    }],
+    restoreLab: [["director"], (me, d) => {
+      const o = must("orgs", d.id, "Laboratoriya"); if (o.status !== "ended") fail("Shartnoma bekor qilinmagan.");
+      db.put("orgs", { ...o, status: "active", reason: "" }); audit(me, "Shartnoma qayta tiklandi", o.name);
+      notify({ org: o.id }, "Shartnoma qayta tiklandi. Raundlarga yana ariza bera olasiz", "calendar"); return { ok: true };
     }],
     users: [["director"], () => db.list("users").map(({ pass, ...u }) => ({ ...u, org: u.orgId ? orgName(u.orgId) : "" })).sort((a, b) => (a.role === "lab") - (b.role === "lab") || a.name.localeCompare(b.name))],
     addUser: [["director"], (me, d) => {
