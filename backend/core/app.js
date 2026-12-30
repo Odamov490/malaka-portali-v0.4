@@ -87,8 +87,8 @@ export function createApp(db, sys) {
     return o;
   };
 
-  // Dastur rasmi: "auto" – nomga mos tayyor rasm, "own" – yuklangan rasm, "none" – rasmsiz. Yuklangani alohida saqlanadi va /img/<id> manzilidan beriladi.
-  const pic = p => ({ pic: p.pic || "auto", image: p.image ? sys.inlineImages ? db.get("images", p.image)?.data || "" : "/img/" + p.image : "" });
+  // Dastur rasmi: "own" – yuklangan rasm, "none" – rasmsiz. Yuklangani alohida saqlanadi va /img/<id> manzilidan beriladi.
+  const pic = p => ({ pic: p.image ? "own" : "none", image: p.image ? sys.inlineImages ? db.get("images", p.image)?.data || "" : "/img/" + p.image : "" });
   const imageData = v => {
     v = String(v); const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(v);
     if (!m) fail("Rasm JPG, PNG yoki WEBP bo‘lsin."); if (v.length > 7e5) fail("Rasm juda katta, 500 KB dan oshmasin.");
@@ -284,9 +284,9 @@ export function createApp(db, sys) {
       if (db.list("programs").some(p => p.code === code && p.id !== old?.id)) fail("Bu kodli dastur bor.");
       const analytes = (d.analytes || []).filter(a => a.name).map(a => ({ id: a.id || sys.id(), name: str(a.name, "Ko‘rsatkich"), unit: str(a.unit, "Birlik", { max: 30 }), decimals: Math.min(8, Math.max(0, Math.round(num(a.decimals ?? 2, "Kasr xonalari"))))}));
       if (!analytes.length) fail("Kamida bitta ko‘rsatkich kiriting.");
-      const mode = ["auto", "own", "none"].includes(d.pic) ? d.pic : old?.pic || "auto", fresh = mode === "own" && d.image ? imageData(d.image) : "";
-      if (mode === "own" && !fresh && !old?.image) fail("Rasm faylini tanlang yoki boshqa rasm turini belgilang.");
-      const p = { id: old?.id || sys.id(), pic: mode, image: fresh ? sys.id() : mode === "own" ? old.image : "", code, title: str(d.title, "Nomi"), field: str(d.field, "Yo‘nalish"), matrix: str(d.matrix, "Namuna turi"), objective: str(d.objective, "Maqsad", { max: 2000 }), criteria: str(d.criteria, "Qatnashish mezonlari", { max: 2000 }), assigned: str(d.assigned, "Tayinlangan qiymat usuli", { max: 1000 }), evaluation: str(d.evaluation, "Baholash mezoni", { max: 1000 }), confidentiality: str(d.confidentiality, "Maxfiylik", { max: 1000 }), frequency: str(d.frequency, "Davriylik", { req: false }), analytes, plan: PLAN_ITEMS.map((n, i) => str(d.plan?.[i], n, { req: false, max: 3000 })), active: !!d.active };
+      const mode = ["own", "none"].includes(d.pic) ? d.pic : old?.image ? "own" : "none", fresh = mode === "own" && d.image ? imageData(d.image) : "";
+      if (mode === "own" && !fresh && !old?.image) fail("Rasm faylini tanlang yoki “Rasmsiz” ni belgilang.");
+      const p = { id: old?.id || sys.id(), image: fresh ? sys.id() : mode === "own" ? old.image : "", code, title: str(d.title, "Nomi"), field: str(d.field, "Yo‘nalish"), matrix: str(d.matrix, "Namuna turi"), objective: str(d.objective, "Maqsad", { max: 2000 }), criteria: str(d.criteria, "Qatnashish mezonlari", { max: 2000 }), assigned: str(d.assigned, "Tayinlangan qiymat usuli", { max: 1000 }), evaluation: str(d.evaluation, "Baholash mezoni", { max: 1000 }), confidentiality: str(d.confidentiality, "Maxfiylik", { max: 1000 }), frequency: str(d.frequency, "Davriylik", { req: false }), analytes, plan: PLAN_ITEMS.map((n, i) => str(d.plan?.[i], n, { req: false, max: 3000 })), active: !!d.active };
       if (fresh) db.put("images", { id: p.image, programId: p.id, data: fresh }); if (old?.image && old.image !== p.image) db.del("images", old.image);
       db.put("programs", p); audit(me, old ? "Dastur o‘zgartirildi" : "Dastur yaratildi", p.code); return p;
     }],

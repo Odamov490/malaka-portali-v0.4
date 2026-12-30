@@ -82,7 +82,7 @@ test("Laboratoriya: rad etish, qayta yuborish, tasdiqni bekor qilish va tiklash"
 });
 test("Dastur rasmi: tur, yuklash, almashtirish, tekshiruv", () => {
   const { app, db, C } = setup(), del = []; db.del = (k, i) => del.push(i); const pub = () => app.call(null, "home").programs[0], png = "data:image/png;base64," + btoa("\x89PNG\r\n\x1a\nabcdefgh"), jpg = "data:image/jpeg;base64," + btoa("\xff\xd8\xff\xe0abcdefghijkl");
-  const { id } = C("saveProgram", PROG), save = x => C("saveProgram", { ...PROG, id, ...x }); assert.deepEqual([pub().pic, pub().image], ["auto", ""]);
+  const { id } = C("saveProgram", PROG), save = x => C("saveProgram", { ...PROG, id, ...x }); assert.deepEqual([pub().pic, pub().image], ["none", ""]);
   no(() => save({ pic: "own" }), /tanlang/); for (const x of ["data:image/svg+xml;base64,PHN2Zz4=", "https://x.uz/a.png", png + '"><b>']) no(() => save({ pic: "own", image: x }), /JPG/);
   no(() => save({ pic: "own", image: png.replace("png", "jpeg") }), /buzilgan/); no(() => save({ pic: "own", image: "data:image/png;base64," + "A".repeat(7e5) }), /katta/);
   save({ pic: "own", image: png }); const a = db.list("images")[0]; assert.equal(pub().image, "/img/" + a.id); assert.equal(a.data, png); assert.equal(a.programId, id); save({ pic: "own" }); save({}); assert.equal(pub().image, "/img/" + a.id); assert.equal(del.length, 0);

@@ -1,7 +1,6 @@
 // Mehmonlar uchun ochiq sahifalar: bosh sahifa, raundlar, katalog, yangiliklar, qo‘llanma, savol-javob, provayder, aloqa.
 import { score, verdict } from "./core/stats.js";
 import { parseNum } from "./core/app.js";
-import { art } from "./art.js";
 
 const FAQ = [
   ["Qatnashish", "Kim qatnasha oladi?", "Dasturdagi ko‘rsatkichni sinaydigan yoki o‘lchaydigan har qanday laboratoriya. Alohida mezon bo‘lsa, dastur sahifasida yozilgan."],
@@ -37,7 +36,7 @@ export function publicPages(h) {
   const SAY = { ok: ["✓", "Qoniqarli", "To‘g‘ri qiymatga yaqin, hammasi joyida."], warn: ["!", "Shubhali", "Chegaradan chiqdi. Usul va uskunani tekshirib ko‘ring."], bad: ["✕", "Qoniqarsiz", "Juda uzoq. Sababini topib, tuzatish kerak."] };
   const tryOut = () => { const z = heroData.me, v = verdict("z", z), [i, t, d] = SAY[v]; return html`<i class="${v}">${i}</i><span><b>${nf(heroData.xpt + z * heroData.sigma)} Om/km, z = ${nf(z, 1)}: ${t.toLowerCase()}</b>${d}</span>`; };
   const tryAt = x => { heroData.me = Math.round((x - 720) * 2) / 10; return tryOut(); };
-  const picture = p => p.pic === "none" ? "" : p.pic === "own" ? p.image ? html`<img src="${p.image}" alt="" loading="lazy">` : "" : raw(art(p));
+  const picture = p => p.pic === "own" && p.image ? html`<img src="${p.image}" alt="" loading="lazy">` : "";
   // Butun sayt bo‘yicha qidiruv: dastur, raund, savol-javob, qo‘llanma va yangiliklar
   const search = q => {
     q = q.trim().toLowerCase().replace(/['’`ʻ]/g, "‘"); if (q.length < 2) return "";
