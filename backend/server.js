@@ -51,6 +51,9 @@ setInterval(() => { for (const [k, a] of tries) if (!a.some(x => Date.now() - x 
 
 const body = req => new Promise((ok, no) => { let n = 0; const c = []; req.on("data", b => { n += b.length; if (n > 1e6) { no(new AppError("So‘rov juda katta.", 413)); req.destroy(); } else c.push(b); }).on("end", () => { try { ok(JSON.parse(Buffer.concat(c).toString() || "{}")); } catch { no(new AppError("So‘rov noto‘g‘ri.")); } }).on("error", no); });
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+// Fayl manziliga versiya qo‘shiladi (app.js?v=…): yangilanishdan keyin brauzer yoki Cloudflare keshidagi eski fayl yangisi bilan aralashmaydi.
+const FRONT = path.join(ROOT, "../frontend"), VER = (h => { for (const f of [...fs.readdirSync(FRONT).sort().map(f => path.join(FRONT, f)), path.join(ROOT, "core/app.js"), path.join(ROOT, "core/stats.js")]) h.update(fs.readFileSync(f)); return h.digest("hex").slice(0, 10); })(crypto.createHash("sha256"));
+const stamp = (s, ext) => ext === ".html" ? s.replace(/((?:href|src)="[\w./-]+\.(?:js|css))"/g, `$1?v=${VER}"`) : ext === ".js" ? s.replace(/^(import .* from "\.\/[\w./-]+\.js)"/gm, `$1?v=${VER}"`) : s;
 const HEAD = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin", "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
 
 const server = http.createServer(async (req, res) => {
@@ -80,10 +83,10 @@ const server = http.createServer(async (req, res) => {
       return send(200, out);
     }
     const name = url.pathname === "/" ? "/index.html" : url.pathname;
-    const base = name.startsWith("/core/") ? ROOT : path.join(ROOT, "../frontend"), file = path.join(base, path.normalize(name));
+    const base = name.startsWith("/core/") ? ROOT : FRONT, file = path.join(base, path.normalize(name));
     const allowed = name.startsWith("/core/") ? ["/core/app.js", "/core/stats.js"].includes(name) : file.startsWith(base + path.sep);
     if (!allowed || !TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404, HEAD); return res.end("404"); }
-    res.writeHead(200, { ...HEAD, "Content-Type": TYPES[path.extname(file)], "Cache-Control": "no-cache" }); fs.createReadStream(file).pipe(res);
+    res.writeHead(200, { ...HEAD, "Content-Type": TYPES[path.extname(file)], "Cache-Control": "no-cache" }); res.end(stamp(fs.readFileSync(file, "utf8"), path.extname(file)));
   } catch (e) {
     if (!(e instanceof AppError)) console.error(new Date().toISOString(), req.url, e);
     if (!res.headersSent) send(e.status || 500, { error: e instanceof AppError ? e.message : "Serverda xatolik. Administratorga xabar bering." });

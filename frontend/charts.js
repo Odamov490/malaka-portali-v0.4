@@ -21,15 +21,16 @@ export const draw = {
   },
   // Bosh sahifa uchun sodda ko‘rinish: to‘g‘ri qiymat chizig‘i va atrofida laboratoriyalar (doiralar ustma-ust taxlanadi)
   target(d, W) {
-    const H = 262, base = 208, top = 60, R = W > 480 ? 16 : 11, X = z => W / 2 + z * (W - 2 * R) / 8, f = z => (d.xpt + z * d.sigma).toFixed(d.decimals).replace(".", ","), put = [];
-    let s = `<rect x="${X(-2)}" y="${top}" width="${X(2) - X(-2)}" height="${base - top}" fill="#8fdcc02e"/><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="currentColor" stroke-opacity=".5"/>`;
+    const H = 292, base = 240, top = 92, R = W > 480 ? 16 : 11, r0 = R - 3, X = z => W / 2 + z * (W - 2 * R) / 8, f = z => (d.xpt + z * d.sigma).toFixed(d.decimals).replace(".", ","), put = [], C = { ok: "#8fdcc0", warn: "#ffd071", bad: "#ff8a6e" }, a = Math.abs(d.me), v = a >= 3 ? "bad" : a > 2 ? "warn" : "ok";
+    let s = `<rect x="${X(-2)}" y="${top}" width="${X(2) - X(-2)}" height="${base - top}" fill="#8fdcc02e"/>` + T(X(-2) + 8, top + 18, "Qoniqarli", "start") + `<line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="currentColor" stroke-opacity=".5"/>`;
     for (const z of [-3, -2, 2, 3]) s += `<line x1="${X(z)}" x2="${X(z)}" y1="${top}" y2="${base}" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 4"/>` + T(X(z), base + 20, f(z));
-    s += `<line x1="${X(0)}" x2="${X(0)}" y1="26" y2="${base}" stroke="currentColor" stroke-width="2"/>` + T(X(0), 16, `To‘g‘ri qiymat: ${f(0)} ${d.unit}`, "middle", 'font-weight="700"') + T(X(0), base + 20, f(0), "middle", 'font-weight="700"') + T(W / 2, base + 44, `O‘lchangan qiymat, ${d.unit}`);
-    for (const r of [...d.rows].sort((a, b) => (b.code === d.me) - (a.code === d.me) || Math.abs(a.score) - Math.abs(b.score))) {
-      const x = X(r.score); let y = base - R - 3; while (put.some(p => Math.hypot(p[0] - x, p[1] - y) < 2 * R + 2)) y -= 4; put.push([x, y]);
-      if (r.code === d.me) s += `<line x1="${x}" x2="${x}" y1="54" y2="${y - R - 3}" stroke="currentColor"/>` + T(x, 48, "Sizning natijangiz", "middle", 'font-weight="700"');
-      s += `<g><title>${f(r.score)} ${esc(d.unit)}</title><circle cx="${x}" cy="${y}" r="${R}" fill="${{ ok: "#8fdcc0", warn: "#ffd071", bad: "#ff8a6e" }[r.verdict]}"${r.code === d.me ? ' stroke="#fff" stroke-width="3"' : ""}/>` + T(x, y + 5, { ok: "✓", warn: "!", bad: "✕" }[r.verdict], "middle", 'style="fill:#10252b;font-weight:700"') + "</g>";
+    s += `<line x1="${X(0)}" x2="${X(0)}" y1="${top - 8}" y2="${base}" stroke="currentColor" stroke-width="2"/>` + T(X(0), base + 20, f(0), "middle", 'font-weight="700"') + T(W / 2, base + 44, `To‘g‘ri qiymat ${f(0)} ${d.unit}`);
+    for (const r of [...d.rows].sort((a, b) => Math.abs(a.score) - Math.abs(b.score))) {
+      const x = X(r.score); let y = base - r0 - 3; while (put.some(p => Math.hypot(p[0] - x, p[1] - y) < 2 * r0 + 2)) y -= 4; put.push([x, y]);
+      s += `<g opacity=".78"><title>${f(r.score)} ${esc(d.unit)}</title><circle cx="${x}" cy="${y}" r="${r0}" fill="${C[r.verdict]}"/>` + T(x, y + 5, { ok: "✓", warn: "!", bad: "✕" }[r.verdict], "middle", 'style="fill:#10252b;font-weight:700"') + "</g>";
     }
+    const x = X(d.me), tx = Math.max(38, Math.min(W - 38, x));
+    s += `<line x1="${x}" x2="${x}" y1="60" y2="${base}" stroke="${C[v]}" stroke-width="3"/><circle cx="${x}" cy="${base}" r="5" fill="${C[v]}"/><rect x="${tx - 38}" y="14" width="76" height="46" rx="8" fill="${C[v]}"/>` + T(tx, 32, "Siz", "middle", 'style="fill:#10252b"') + T(tx, 51, f(d.me), "middle", 'style="fill:#10252b;font-weight:700;font-size:17px"');
     return [H, s];
   },
   kde(d, W) {
@@ -58,6 +59,7 @@ export const draw = {
 const store = new Map(); let n = 0;
 export const chart = (kind, data, label) => { const id = "c" + ++n; store.set(id, [kind, data]); return `<div class="chart" id="${id}" role="img" aria-label="${esc(label)}"></div>`; };
 const paint = el => { const d = store.get(el.id), W = el.clientWidth; if (!d || W < 50 || el.dataset.w == W) return; el.dataset.w = W; const [H, s] = draw[d[0]](d[1], W); el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" aria-hidden="true">${s}</svg>`; };
+export const repaint = el => { el.dataset.w = ""; paint(el); };
 const ro = new ResizeObserver(es => es.forEach(e => paint(e.target)));
 export const mount = root => { const els = root.querySelectorAll(".chart"), ids = new Set([...els].map(e => e.id)); for (const k of store.keys()) if (!ids.has(k)) store.delete(k); ro.disconnect(); els.forEach(e => { paint(e); ro.observe(e); }); };
 addEventListener("beforeprint", () => document.querySelectorAll(".chart").forEach(e => { const d = store.get(e.id); if (!d) return; const [H, s] = draw[d[0]](d[1], 660); e.dataset.w = ""; e.innerHTML = `<svg viewBox="0 0 660 ${H}">${s}</svg>`; }));

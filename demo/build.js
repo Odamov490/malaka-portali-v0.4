@@ -2,7 +2,7 @@
 import fs from "node:fs"; import path from "node:path";
 const R = path.join(import.meta.dirname, ".."), D = path.join(import.meta.dirname, "dist");
 fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(path.join(D, "core"), { recursive: true });
-for (const f of ["app.js", "charts.js", "public.js", "style.css", "tailwind.css"]) fs.copyFileSync(path.join(R, "frontend", f), path.join(D, f));
+for (const f of ["app.js", "charts.js", "public.js", "art.js", "style.css", "tailwind.css"]) fs.copyFileSync(path.join(R, "frontend", f), path.join(D, f));
 for (const f of ["app.js", "stats.js", "seed.js"]) fs.copyFileSync(path.join(R, "backend/core", f), path.join(D, "core", f));
 fs.copyFileSync(path.join(import.meta.dirname, "demo.js"), path.join(D, "demo.js"));
 fs.writeFileSync(path.join(D, "index.html"), fs.readFileSync(path.join(R, "frontend/index.html"), "utf8")
