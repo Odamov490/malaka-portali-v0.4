@@ -429,7 +429,7 @@ export function createApp(db, sys) {
     closeInquiry: [["coordinator", "director"], (me, d) => { const q = must("inquiries", d.id, "Savol"); db.put("inquiries", { ...q, status: "done", answer: str(d.answer, "Nima javob berildi", { max: 2000 }), doneBy: me.name, doneAt: iso(now()) }); audit(me, "Sayt savoliga javob berildi", q.name); return { ok: true }; }],
 
     /* ---------- Boshqaruv ---------- */
-    labs: [["coordinator", "director"], () => db.list("orgs").sort((a, b) => (a.status !== "pending") - (b.status !== "pending") || a.name.localeCompare(b.name)).map(o => ({ ...o, rounds: db.list("apps").filter(a => a.orgId === o.id && a.status === "accepted").length }))],
+    labs: [["coordinator", "director"], () => db.list("orgs").sort((a, b) => (a.status !== "pending") - (b.status !== "pending") || a.name.localeCompare(b.name, undefined, { numeric: true })).map(o => ({ ...o, rounds: db.list("apps").filter(a => a.orgId === o.id && a.status === "accepted").length }))],
     decideLab: [["coordinator", "director"], (me, d) => {
       const o = must("orgs", d.id, "Laboratoriya"), st = d.accept ? "active" : "rejected";
       if (o.status === "ended") fail("Tasdiq bekor qilingan. Uni direktor qayta tiklaydi.");
