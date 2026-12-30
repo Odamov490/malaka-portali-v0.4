@@ -187,7 +187,7 @@ export function createApp(db, sys) {
     }],
     apply: [["lab"], (me, d) => {
       const r = round(d.roundId), org = db.get("orgs", me.orgId);
-      if (org.status === "ended") fail("Shartnoma bekor qilingan, yangi raundga ariza bera olmaysiz.");
+      if (org.status === "ended") fail("Tasdiq bekor qilingan, yangi raundga ariza bera olmaysiz.");
       if (org.status !== "active") fail("Laboratoriyangiz hali tasdiqlanmagan. Tasdiqlangach ariza bera olasiz.");
       if (r.stage !== "registration" || r.cancelled || localDate(now()) > r.dates.regClose) fail("Bu raundga ariza qabul qilish yopilgan.");
       if (db.list("apps").some(a => a.roundId === r.id && a.orgId === me.orgId && a.status !== "rejected")) fail("Bu raundga arizangiz bor.");
@@ -432,7 +432,7 @@ export function createApp(db, sys) {
     labs: [["coordinator", "director"], () => db.list("orgs").sort((a, b) => (a.status !== "pending") - (b.status !== "pending") || a.name.localeCompare(b.name)).map(o => ({ ...o, rounds: db.list("apps").filter(a => a.orgId === o.id && a.status === "accepted").length }))],
     decideLab: [["coordinator", "director"], (me, d) => {
       const o = must("orgs", d.id, "Laboratoriya"), st = d.accept ? "active" : "rejected";
-      if (o.status === "ended") fail("Shartnoma bekor qilingan. Uni direktor qayta tiklaydi.");
+      if (o.status === "ended") fail("Tasdiq bekor qilingan. Uni direktor qayta tiklaydi.");
       if (d.accept ? o.status === "active" : o.status !== "pending") fail("Laboratoriya arizasi allaqachon ko‘rib chiqilgan.");
       const reason = d.accept ? "" : str(d.reason, "Sabab", { max: 500 });
       db.put("orgs", { ...o, status: st, reason }); audit(me, d.accept ? "Laboratoriya tasdiqlandi" : "Laboratoriya rad etildi", o.name, reason);
@@ -440,18 +440,18 @@ export function createApp(db, sys) {
     }],
     // Namuna yuborish boshlanmagan raundlardagi arizalar bekor bo‘ladi. Boshlangan raund oxirigacha boradi: natija va hisobot laboratoriyada qoladi.
     endLab: [["director"], (me, d) => {
-      const o = must("orgs", d.id, "Laboratoriya"); if (o.status !== "active") fail("Faqat tasdiqlangan laboratoriya bilan shartnoma bekor qilinadi.");
+      const o = must("orgs", d.id, "Laboratoriya"); if (o.status !== "active") fail("Faqat tasdiqlangan laboratoriyaning tasdig‘i bekor qilinadi.");
       const reason = str(d.reason, "Sabab", { max: 500 }); let count = 0;
       for (const a of db.list("apps")) if (a.orgId === o.id && ["new", "accepted"].includes(a.status) && stageIx(round(a.roundId)) < 2) {
-        db.put("apps", { ...a, status: "rejected", code: null, reason: `Shartnoma bekor qilingan: ${reason}`, decidedAt: iso(now()), decidedBy: me.name }); count++;
+        db.put("apps", { ...a, status: "rejected", code: null, reason: `Tasdiq bekor qilingan: ${reason}`, decidedAt: iso(now()), decidedBy: me.name }); count++;
       }
-      db.put("orgs", { ...o, status: "ended", reason, endedAt: iso(now()) }); audit(me, "Shartnoma bekor qilindi", o.name, count ? `${reason}. Bekor bo‘lgan arizalar: ${count}` : reason);
-      notify({ org: o.id }, `Shartnoma bekor qilindi. Sabab: ${reason}`, "cabinet"); return { count };
+      db.put("orgs", { ...o, status: "ended", reason, endedAt: iso(now()) }); audit(me, "Tasdiq bekor qilindi", o.name, count ? `${reason}. Bekor bo‘lgan arizalar: ${count}` : reason);
+      notify({ org: o.id }, `Tasdiq bekor qilindi. Sabab: ${reason}`, "cabinet"); return { count };
     }],
     restoreLab: [["director"], (me, d) => {
-      const o = must("orgs", d.id, "Laboratoriya"); if (o.status !== "ended") fail("Shartnoma bekor qilinmagan.");
-      db.put("orgs", { ...o, status: "active", reason: "" }); audit(me, "Shartnoma qayta tiklandi", o.name);
-      notify({ org: o.id }, "Shartnoma qayta tiklandi. Raundlarga yana ariza bera olasiz", "calendar"); return { ok: true };
+      const o = must("orgs", d.id, "Laboratoriya"); if (o.status !== "ended") fail("Tasdiq bekor qilinmagan.");
+      db.put("orgs", { ...o, status: "active", reason: "" }); audit(me, "Tasdiq qayta tiklandi", o.name);
+      notify({ org: o.id }, "Tasdiq qayta tiklandi. Raundlarga yana ariza bera olasiz", "calendar"); return { ok: true };
     }],
     users: [["director"], () => db.list("users").map(({ pass, ...u }) => ({ ...u, org: u.orgId ? orgName(u.orgId) : "" })).sort((a, b) => (a.role === "lab") - (b.role === "lab") || a.name.localeCompare(b.name))],
     addUser: [["director"], (me, d) => {

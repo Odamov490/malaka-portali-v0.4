@@ -66,7 +66,7 @@ test("Super administrator: oddiy direktor ko‘rish rejimi va namunani ishlata o
   app.ensureOwner("d2@x.uz"); assert.ok(!db.get("users", "d2").owner); // belgilangan bo‘lsa, o‘zgarmaydi
   for (const [mail, want] of [["d2@x.uz", "d2"], ["yoq@x.uz", "director"]]) { for (const u of db.list("users")) db.put("users", { ...u, owner: undefined }); app.ensureOwner(mail); assert.deepEqual(db.list("users").filter(u => u.owner).map(u => u.id), [want]); }
 });
-test("Laboratoriya: rad etish, qayta yuborish, shartnomani bekor qilish va tiklash", () => {
+test("Laboratoriya: rad etish, qayta yuborish, tasdiqni bekor qilish va tiklash", () => {
   const { app, db, lab, day, C } = setup(), l = lab(1), id = l.orgId, B = (a, d) => app.call("director", a, d), org = () => db.get("orgs", id);
   const form = { org: "Tuzatilgan", stir: "311111111", lab: "Lab", region: "R", address: "A2", contact: "Yangi", phone: "2" };
   no(() => app.call(l.id, "resubmitLab", form), /rad etilgan/); no(() => C("decideLab", { id }), /Sabab/); C("decideLab", { id, reason: "STIR xato" }); no(() => C("decideLab", { id, reason: "x" }), /ko‘rib chiqilgan/);
@@ -77,7 +77,7 @@ test("Laboratoriya: rad etish, qayta yuborish, shartnomani bekor qilish va tikla
   C("moveStage", { id: r1 });
   for (const a of ["endLab", "restoreLab"]) for (const u of [l.id, "coordinator", "tech", "quality"]) no(() => app.call(u, a, { id, reason: "x" }), /ruxsat/); no(() => B("endLab", { id }), /Sabab/);
   assert.equal(B("endLab", { id, reason: "To‘lov yo‘q" }).count, 1); const st = r => db.list("apps").find(a => a.roundId === r).status; assert.deepEqual([st(r1), st(r2)], ["accepted", "rejected"]);
-  app.call(l.id, "labRound", { id: r1 }); no(() => app.call(l.id, "apply", { roundId: r2 }), /Shartnoma/); no(() => app.call(l.id, "resubmitLab", form), /rad etilgan/); no(() => C("decideLab", { id, accept: true }), /direktor/);
+  app.call(l.id, "labRound", { id: r1 }); no(() => app.call(l.id, "apply", { roundId: r2 }), /Tasdiq bekor/); no(() => app.call(l.id, "resubmitLab", form), /rad etilgan/); no(() => C("decideLab", { id, accept: true }), /direktor/);
   B("restoreLab", { id }); assert.equal(org().status, "active"); app.call(l.id, "apply", { roundId: r2 });
 });
 test("Yordamchilar", () => {
