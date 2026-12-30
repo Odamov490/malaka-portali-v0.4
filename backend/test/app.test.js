@@ -80,6 +80,14 @@ test("Laboratoriya: rad etish, qayta yuborish, tasdiqni bekor qilish va tiklash"
   app.call(l.id, "labRound", { id: r1 }); no(() => app.call(l.id, "apply", { roundId: r2 }), /Tasdiq bekor/); no(() => app.call(l.id, "resubmitLab", form), /rad etilgan/); no(() => C("decideLab", { id, accept: true }), /direktor/);
   B("restoreLab", { id }); assert.equal(org().status, "active"); app.call(l.id, "apply", { roundId: r2 });
 });
+test("Dastur rasmi: tur, yuklash, almashtirish, tekshiruv", () => {
+  const { app, db, C } = setup(), del = []; db.del = (k, i) => del.push(i); const pub = () => app.call(null, "home").programs[0], png = "data:image/png;base64," + btoa("\x89PNG\r\n\x1a\nabcdefgh"), jpg = "data:image/jpeg;base64," + btoa("\xff\xd8\xff\xe0abcdefghijkl");
+  const { id } = C("saveProgram", PROG), save = x => C("saveProgram", { ...PROG, id, ...x }); assert.deepEqual([pub().pic, pub().image], ["auto", ""]);
+  no(() => save({ pic: "own" }), /tanlang/); for (const x of ["data:image/svg+xml;base64,PHN2Zz4=", "https://x.uz/a.png", png + '"><b>']) no(() => save({ pic: "own", image: x }), /JPG/);
+  no(() => save({ pic: "own", image: png.replace("png", "jpeg") }), /buzilgan/); no(() => save({ pic: "own", image: "data:image/png;base64," + "A".repeat(7e5) }), /katta/);
+  save({ pic: "own", image: png }); const a = db.list("images")[0]; assert.equal(pub().image, "/img/" + a.id); assert.equal(a.data, png); assert.equal(a.programId, id); save({ pic: "own" }); save({}); assert.equal(pub().image, "/img/" + a.id); assert.equal(del.length, 0);
+  save({ pic: "own", image: jpg }); assert.deepEqual(del, [a.id]); assert.notEqual(pub().image, "/img/" + a.id); save({ pic: "none" }); assert.deepEqual([pub().pic, pub().image, del.length], ["none", "", 2]);
+});
 test("Yordamchilar", () => {
   assert.equal(parseNum("1 234,5"), 1234.5); assert.ok(Number.isNaN(parseNum("1,2,3"))); assert.ok(Number.isNaN(parseNum("")));
   assert.equal(localDate(addWorkdays(Date.parse("2026-03-05T06:00:00Z"), 3)), "2026-03-10"); // payshanba + 3 ish kuni = seshanba

@@ -83,6 +83,10 @@ const server = http.createServer(async (req, res) => {
       return send(200, out);
     }
     const name = url.pathname === "/" ? "/index.html" : url.pathname;
+    if (name.startsWith("/img/")) {
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(db.get("images", name.slice(5))?.data || ""); if (!m) { res.writeHead(404, HEAD); return res.end("404"); }
+      res.writeHead(200, { ...HEAD, "Content-Type": m[1], "Cache-Control": "public, max-age=31536000, immutable" }); return res.end(Buffer.from(m[2], "base64"));
+    }
     const base = name.startsWith("/core/") ? ROOT : FRONT, file = path.join(base, path.normalize(name));
     const allowed = name.startsWith("/core/") ? ["/core/app.js", "/core/stats.js"].includes(name) : file.startsWith(base + path.sep);
     if (!allowed || !TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404, HEAD); return res.end("404"); }

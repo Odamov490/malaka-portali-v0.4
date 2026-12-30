@@ -87,7 +87,16 @@ export function createApp(db, sys) {
     return o;
   };
 
-  const publicProgram = p => ({ id: p.id, code: p.code, title: p.title, field: p.field, matrix: p.matrix, objective: p.objective, criteria: p.criteria, assigned: p.assigned, evaluation: p.evaluation, confidentiality: p.confidentiality, frequency: p.frequency, analytes: p.analytes });
+  // Dastur rasmi: "auto" – nomga mos tayyor rasm, "own" – yuklangan rasm, "none" – rasmsiz. Yuklangani alohida saqlanadi va /img/<id> manzilidan beriladi.
+  const pic = p => ({ pic: p.pic || "auto", image: p.image ? sys.inlineImages ? db.get("images", p.image)?.data || "" : "/img/" + p.image : "" });
+  const imageData = v => {
+    v = String(v); const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(v);
+    if (!m) fail("Rasm JPG, PNG yoki WEBP bo‘lsin."); if (v.length > 7e5) fail("Rasm juda katta, 500 KB dan oshmasin.");
+    let h; try { h = atob(m[2].slice(0, 16)); } catch { fail("Rasm fayli buzilgan."); }
+    if (!{ jpeg: h.startsWith("\xff\xd8\xff"), png: h.startsWith("\x89PNG"), webp: h.startsWith("RIFF") && h.slice(8, 12) === "WEBP" }[m[1]]) fail("Rasm fayli buzilgan.");
+    return v;
+  };
+  const publicProgram = p => ({ ...pic(p), id: p.id, code: p.code, title: p.title, field: p.field, matrix: p.matrix, objective: p.objective, criteria: p.criteria, assigned: p.assigned, evaluation: p.evaluation, confidentiality: p.confidentiality, frequency: p.frequency, analytes: p.analytes });
   const publicRound = r => {
     const p = db.get("programs", r.programId);
     return { id: r.id, code: r.code, programId: r.programId, title: p.title, field: p.field, matrix: p.matrix, stage: r.stage, cancelled: !!r.cancelled, dates: r.dates, price: r.price, capacity: r.capacity, analytes: r.analytes.map(a => ({ id: a.id, name: a.name, unit: a.unit, decimals: a.decimals })) };
@@ -268,14 +277,17 @@ export function createApp(db, sys) {
         rounds: rounds.sort((a, b) => b.dates.report.localeCompare(a.dates.report)).map(r => { const ap = accepted(r.id); return { ...publicRound(r), accepted: ap.length, newApps: db.list("apps").filter(a => a.roundId === r.id && a.status === "new").length, submitted: ap.filter(a => db.get("results", a.id)?.submittedAt).length, evaluated: !!r.evaluation, late: { registration: r.dates.regClose, shipping: r.dates.ship, results: r.dates.deadline, evaluation: r.dates.report }[r.stage] < today }; }),
       };
     }],
-    programs: [STAFF, () => db.list("programs").sort((a, b) => a.code.localeCompare(b.code))],
+    programs: [STAFF, () => db.list("programs").sort((a, b) => a.code.localeCompare(b.code)).map(p => ({ ...p, ...pic(p) }))],
     saveProgram: [["coordinator", "tech", "director"], (me, d) => {
       const old = d.id ? must("programs", d.id, "Dastur") : null;
       const code = str(d.code, "Kod", { max: 30 });
       if (db.list("programs").some(p => p.code === code && p.id !== old?.id)) fail("Bu kodli dastur bor.");
       const analytes = (d.analytes || []).filter(a => a.name).map(a => ({ id: a.id || sys.id(), name: str(a.name, "Ko‘rsatkich"), unit: str(a.unit, "Birlik", { max: 30 }), decimals: Math.min(8, Math.max(0, Math.round(num(a.decimals ?? 2, "Kasr xonalari"))))}));
       if (!analytes.length) fail("Kamida bitta ko‘rsatkich kiriting.");
-      const p = { id: old?.id || sys.id(), code, title: str(d.title, "Nomi"), field: str(d.field, "Yo‘nalish"), matrix: str(d.matrix, "Namuna turi"), objective: str(d.objective, "Maqsad", { max: 2000 }), criteria: str(d.criteria, "Qatnashish mezonlari", { max: 2000 }), assigned: str(d.assigned, "Tayinlangan qiymat usuli", { max: 1000 }), evaluation: str(d.evaluation, "Baholash mezoni", { max: 1000 }), confidentiality: str(d.confidentiality, "Maxfiylik", { max: 1000 }), frequency: str(d.frequency, "Davriylik", { req: false }), analytes, plan: PLAN_ITEMS.map((n, i) => str(d.plan?.[i], n, { req: false, max: 3000 })), active: !!d.active };
+      const mode = ["auto", "own", "none"].includes(d.pic) ? d.pic : old?.pic || "auto", fresh = mode === "own" && d.image ? imageData(d.image) : "";
+      if (mode === "own" && !fresh && !old?.image) fail("Rasm faylini tanlang yoki boshqa rasm turini belgilang.");
+      const p = { id: old?.id || sys.id(), pic: mode, image: fresh ? sys.id() : mode === "own" ? old.image : "", code, title: str(d.title, "Nomi"), field: str(d.field, "Yo‘nalish"), matrix: str(d.matrix, "Namuna turi"), objective: str(d.objective, "Maqsad", { max: 2000 }), criteria: str(d.criteria, "Qatnashish mezonlari", { max: 2000 }), assigned: str(d.assigned, "Tayinlangan qiymat usuli", { max: 1000 }), evaluation: str(d.evaluation, "Baholash mezoni", { max: 1000 }), confidentiality: str(d.confidentiality, "Maxfiylik", { max: 1000 }), frequency: str(d.frequency, "Davriylik", { req: false }), analytes, plan: PLAN_ITEMS.map((n, i) => str(d.plan?.[i], n, { req: false, max: 3000 })), active: !!d.active };
+      if (fresh) db.put("images", { id: p.image, programId: p.id, data: fresh }); if (old?.image && old.image !== p.image) db.del("images", old.image);
       db.put("programs", p); audit(me, old ? "Dastur o‘zgartirildi" : "Dastur yaratildi", p.code); return p;
     }],
     saveRound: [["coordinator", "director"], (me, d) => {
@@ -483,7 +495,7 @@ export function createApp(db, sys) {
     }],
     removeSample: [["director"], me => {
       ownerOnly(me);
-      const s = db.get("sample", "main") || fail("Namuna ma’lumotlar yuklanmagan."), ids = new Set(s.ids), colls = ["programs", "rounds", "orgs", "users", "apps", "results", "feedback", "tickets", "notes", "news", "inquiries", "audit"];
+      const s = db.get("sample", "main") || fail("Namuna ma’lumotlar yuklanmagan."), ids = new Set(s.ids), colls = ["programs", "images", "rounds", "orgs", "users", "apps", "results", "feedback", "tickets", "notes", "news", "inquiries", "audit"];
       // Namunaga keyin ulangan yozuvlar ham (masalan, namuna dasturida ochilgan raund) egasiz qolmasligi uchun birga o‘chadi. Jurnalda haqiqiy xodim yozuvlari qoladi.
       const mine = (k, x) => ids.has(x.id) || (k === "audit" ? ids.has(x.userId) : [x.programId, x.roundId, x.orgId, x.userId, ...String(x.link || "").split("-")].some(i => i && ids.has(i)));
       let count = 0; for (const k of colls) for (const x of db.list(k)) if (mine(k, x)) { ids.add(x.id); db.del(k, x.id); count++; }
